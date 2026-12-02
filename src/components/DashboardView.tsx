@@ -149,21 +149,76 @@ export function DashboardView({
     });
   }, [teamMembers, filteredAssignments, projectMap]);
 
-  const filteredMemberSummaries = useMemo(() => {
+  // Flattened 1-row-per-project list for the status table
+  const memberTripRows = useMemo(() => {
+    const rows: Array<{
+      rowKey: string;
+      member: TeamMember;
+      trip: TripAssignment | null;
+      project: Project | null;
+      status: TripStatus | '대기';
+      plannedDays: number;
+      actualDays: number;
+      isFirstForMember: boolean;
+      memberTripCount: number;
+    }> = [];
+
+    for (const { member, trips } of memberSummaries) {
+      if (trips.length === 0) {
+        rows.push({
+          rowKey: `${member.id}_none`,
+          member,
+          trip: null,
+          project: null,
+          status: '대기',
+          plannedDays: 0,
+          actualDays: 0,
+          isFirstForMember: true,
+          memberTripCount: 0,
+        });
+      } else {
+        const sortedTrips = [...trips].sort((a, b) => {
+          const pA = projectMap.get(a.projectId);
+          const pB = projectMap.get(b.projectId);
+          if (pA && pB && pA.year !== pB.year) return pA.year - pB.year;
+          if (pA && pB && pA.order !== pB.order) return pA.order - pB.order;
+          return a.plannedStartDate.localeCompare(b.plannedStartDate);
+        });
+
+        sortedTrips.forEach((trip, idx) => {
+          rows.push({
+            rowKey: trip.id,
+            member,
+            trip,
+            project: projectMap.get(trip.projectId) || null,
+            status: trip.status,
+            plannedDays: calculateTripDays(trip.plannedStartDate, trip.plannedEndDate),
+            actualDays: calculateTripDays(trip.actualStartDate, trip.actualEndDate),
+            isFirstForMember: idx === 0,
+            memberTripCount: sortedTrips.length,
+          });
+        });
+      }
+    }
+
+    return rows;
+  }, [memberSummaries, projectMap]);
+
+  const filteredMemberTripRows = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return memberSummaries.filter((item) => {
-      const matchStatus = memberFilter === 'all' || item.currentStatus === memberFilter;
+    return memberTripRows.filter((item) => {
+      const matchStatus = memberFilter === 'all' || item.status === memberFilter;
       const matchQuery =
         !q ||
         item.member.name.toLowerCase().includes(q) ||
-        item.member.defaultTask.toLowerCase().includes(q) ||
-        (item.primaryProject &&
-          `${item.primaryProject.vehicleModel} ${item.primaryProject.destination}`
+        (item.trip?.task || item.member.defaultTask).toLowerCase().includes(q) ||
+        (item.project &&
+          `${item.project.vehicleModel} ${item.project.stage} ${item.project.destination}`
             .toLowerCase()
             .includes(q));
       return matchStatus && matchQuery;
     });
-  }, [memberSummaries, memberFilter, searchQuery]);
+  }, [memberTripRows, memberFilter, searchQuery]);
 
   // Destination & Project summary
   const destinationStats = useMemo(() => {
@@ -477,112 +532,123 @@ export function DashboardView({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-sm">
-              {filteredMemberSummaries.length === 0 ? (
+              {filteredMemberTripRows.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="py-10 text-center text-xs text-slate-500">
-                    조건에 해당하는 선행기술팀 인원이 없습니다.
+                    조건에 해당하는 선행기술팀 출장 일정이 없습니다.
                   </td>
                 </tr>
               ) : (
-                filteredMemberSummaries.map(
-                  ({ member, trips, primaryTrip, primaryProject, plannedDays, actualDays, currentStatus }) => (
-                    <tr key={member.id} className="hover:bg-slate-50/80 transition-colors">
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        <div className="font-semibold text-slate-900">{member.name}</div>
-                        <div className="text-xs text-slate-500">{member.position}</div>
-                      </td>
-                      <td className="py-3 px-4 text-xs text-slate-700 whitespace-nowrap">
-                        {primaryTrip?.task || member.defaultTask || '-'}
-                      </td>
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        {currentStatus === '대기' ? (
-                          <span className="inline-flex items-center px-2.5 py-1 text-xs font-medium rounded-md bg-slate-100 text-slate-600 border border-slate-200">
-                            일정없음
-                          </span>
-                        ) : (
-                          <StatusCell status={currentStatus} />
-                        )}
-                      </td>
-                      <td className="py-3 px-4">
-                        {trips.length === 0 ? (
-                          <span className="text-xs text-slate-400">배정된 해외출장 없음</span>
-                        ) : (
-                          <div className="space-y-1">
-                            {trips.map((t) => {
-                              const p = projectMap.get(t.projectId);
-                              if (!p) return null;
-                              return (
-                                <div key={t.id} className="flex items-center gap-1.5 text-xs">
-                                  <button
-                                    type="button"
-                                    onClick={() => onNavigateToProjects(p.id)}
-                                    className="font-medium text-slate-900 hover:text-blue-700 hover:underline whitespace-nowrap"
-                                  >
-                                    {p.vehicleModel} {p.stage}
-                                  </button>
-                                  <span className="text-slate-400">·</span>
-                                  <span className="text-slate-600 whitespace-nowrap">{p.destination}</span>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </td>
-                      <td className="py-3 px-4 font-mono-num text-xs text-slate-700 whitespace-nowrap">
-                        {primaryTrip
-                          ? formatDateRangeCompact(
-                              primaryTrip.plannedStartDate,
-                              primaryTrip.plannedEndDate
-                            )
-                          : '-'}
-                      </td>
-                      <td className="py-3 px-4 font-mono-num text-xs text-slate-700 whitespace-nowrap">
-                        {primaryTrip
-                          ? formatDateRangeCompact(
-                              primaryTrip.actualStartDate,
-                              primaryTrip.actualEndDate
-                            )
-                          : '-'}
-                      </td>
-                      <td className="py-3 px-4 text-right font-mono-num whitespace-nowrap">
-                        <div className="text-xs font-semibold text-slate-900">
-                          {plannedDays}일 <span className="text-slate-400 font-normal">/</span>{' '}
-                          <span className="text-blue-700">{actualDays}일</span>
-                        </div>
-                        <div className="mt-1 w-24 ml-auto h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                filteredMemberTripRows.map(
+                  (
+                    { rowKey, member, trip, project, status, plannedDays, actualDays, isFirstForMember },
+                    rowIdx
+                  ) => {
+                    const prevRow = rowIdx > 0 ? filteredMemberTripRows[rowIdx - 1] : null;
+                    const isSameMemberAsPrev = prevRow?.member.id === member.id;
+
+                    return (
+                      <tr
+                        key={rowKey}
+                        className={`hover:bg-slate-50/80 transition-colors ${
+                          !isSameMemberAsPrev && rowIdx > 0 ? 'border-t border-slate-200' : ''
+                        }`}
+                      >
+                        <td className="py-3 px-4 whitespace-nowrap">
                           <div
-                            className="h-full bg-blue-600 rounded-full"
-                            style={{
-                              width:
-                                plannedDays > 0
-                                  ? `${Math.min(100, Math.round((actualDays / plannedDays) * 100))}%`
-                                  : '0%',
-                            }}
-                          />
-                        </div>
-                      </td>
-                      <td className="py-3 px-4 text-right whitespace-nowrap">
-                        {primaryTrip ? (
-                          <button
-                            type="button"
-                            onClick={() => onEditAssignment(primaryTrip)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-50 rounded-md transition-colors whitespace-nowrap"
+                            className={
+                              isSameMemberAsPrev
+                                ? 'font-medium text-slate-500'
+                                : 'font-semibold text-slate-900'
+                            }
                           >
-                            <span>일정 입력</span>
-                            <ArrowUpRight className="w-3.5 h-3.5" />
-                          </button>
-                        ) : primaryProject === null ? (
-                          <button
-                            type="button"
-                            onClick={() => onNavigateToProjects()}
-                            className="text-xs text-slate-500 hover:text-slate-800 whitespace-nowrap"
-                          >
-                            프로젝트 배정
-                          </button>
-                        ) : null}
-                      </td>
-                    </tr>
-                  )
+                            {member.name}
+                          </div>
+                          {(!isSameMemberAsPrev || isFirstForMember) && (
+                            <div className="text-xs text-slate-500">{member.position}</div>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 text-xs text-slate-700 whitespace-nowrap">
+                          {trip?.task || member.defaultTask || '-'}
+                        </td>
+                        <td className="py-3 px-4 whitespace-nowrap">
+                          {status === '대기' ? (
+                            <span className="inline-flex items-center px-2.5 py-1 text-xs font-medium rounded-md bg-slate-100 text-slate-600 border border-slate-200">
+                              일정없음
+                            </span>
+                          ) : (
+                            <StatusCell status={status} />
+                          )}
+                        </td>
+                        <td className="py-3 px-4 whitespace-nowrap">
+                          {!project ? (
+                            <span className="text-xs text-slate-400">배정된 해외출장 없음</span>
+                          ) : (
+                            <div className="flex items-center gap-1.5 text-xs">
+                              <button
+                                type="button"
+                                onClick={() => onNavigateToProjects(project.id)}
+                                className="font-medium text-slate-900 hover:text-blue-700 hover:underline whitespace-nowrap"
+                              >
+                                {project.vehicleModel} {project.stage}
+                              </button>
+                              <span className="text-slate-400">·</span>
+                              <span className="text-slate-600 whitespace-nowrap">
+                                {project.destination}
+                              </span>
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 font-mono-num text-xs text-slate-700 whitespace-nowrap">
+                          {trip
+                            ? formatDateRangeCompact(trip.plannedStartDate, trip.plannedEndDate)
+                            : '-'}
+                        </td>
+                        <td className="py-3 px-4 font-mono-num text-xs text-slate-700 whitespace-nowrap">
+                          {trip
+                            ? formatDateRangeCompact(trip.actualStartDate, trip.actualEndDate)
+                            : '-'}
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono-num whitespace-nowrap">
+                          <div className="text-xs font-semibold text-slate-900">
+                            {plannedDays}일 <span className="text-slate-400 font-normal">/</span>{' '}
+                            <span className="text-blue-700">{actualDays}일</span>
+                          </div>
+                          <div className="mt-1 w-24 ml-auto h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                            <div
+                              className="h-full bg-blue-600 rounded-full"
+                              style={{
+                                width:
+                                  plannedDays > 0
+                                    ? `${Math.min(100, Math.round((actualDays / plannedDays) * 100))}%`
+                                    : '0%',
+                              }}
+                            />
+                          </div>
+                        </td>
+                        <td className="py-3 px-4 text-right whitespace-nowrap">
+                          {trip ? (
+                            <button
+                              type="button"
+                              onClick={() => onEditAssignment(trip)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-50 rounded-md transition-colors whitespace-nowrap"
+                            >
+                              <span>일정 입력</span>
+                              <ArrowUpRight className="w-3.5 h-3.5" />
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => onNavigateToProjects()}
+                              className="text-xs text-slate-500 hover:text-slate-800 whitespace-nowrap"
+                            >
+                              프로젝트 배정
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  }
                 )
               )}
             </tbody>
