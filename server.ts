@@ -1,62 +1,35 @@
 import express from 'express';
-import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { INITIAL_SEED_DATA } from './src/data/seedData';
+import {
+  loadDatabaseFromSqlite,
+  resetDatabaseToSeed,
+  saveDatabaseToSqlite,
+} from './db/sqlite';
 import type { AppDatabase } from './src/types/trip';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const DATA_DIR = path.resolve(__dirname, 'data');
-const DATA_FILE = path.resolve(DATA_DIR, 'dsc-trips.json');
-
-function ensureDataFile(): AppDatabase {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
-  if (!fs.existsSync(DATA_FILE)) {
-    fs.writeFileSync(DATA_FILE, JSON.stringify(INITIAL_SEED_DATA, null, 2), 'utf-8');
-    return INITIAL_SEED_DATA;
-  }
-  try {
-    const raw = fs.readFileSync(DATA_FILE, 'utf-8');
-    const parsed = JSON.parse(raw) as AppDatabase;
-    if (!parsed || !Array.isArray(parsed.projects)) {
-      throw new Error('Invalid DB structure');
-    }
-    return parsed;
-  } catch {
-    fs.writeFileSync(DATA_FILE, JSON.stringify(INITIAL_SEED_DATA, null, 2), 'utf-8');
-    return INITIAL_SEED_DATA;
-  }
-}
-
-function writeDataFile(data: AppDatabase): AppDatabase {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
-  const nextData: AppDatabase = {
-    ...data,
-    updatedAt: new Date().toISOString(),
-  };
-  const tempFile = `${DATA_FILE}.tmp`;
-  fs.writeFileSync(tempFile, JSON.stringify(nextData, null, 2), 'utf-8');
-  fs.renameSync(tempFile, DATA_FILE);
-  return nextData;
-}
-
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '5mb' }));
 
+  // Initialize SQLite database and seed/migrate on startup
+  loadDatabaseFromSqlite();
+
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true });
+    res.json({ ok: true, storage: 'sqlite' });
   });
 
   app.get('/api/data', (_req, res) => {
-    const data = ensureDataFile();
-    res.json(data);
+    try {
+      const data = loadDatabaseFromSqlite();
+      res.json(data);
+    } catch (error) {
+      console.error('SQLite load error:', error);
+      res.status(500).json({ error: '데이터베이스를 불러오지 못했습니다.' });
+    }
   });
 
   app.put('/api/data', (req, res) => {
@@ -71,13 +44,23 @@ async function startServer() {
       res.status(400).json({ error: '잘못된 데이터 형식입니다.' });
       return;
     }
-    const saved = writeDataFile(payload);
-    res.json(saved);
+    try {
+      const saved = saveDatabaseToSqlite(payload);
+      res.json(saved);
+    } catch (error) {
+      console.error('SQLite save error:', error);
+      res.status(500).json({ error: '데이터베이스 저장에 실패했습니다.' });
+    }
   });
 
   app.post('/api/reset', (_req, res) => {
-    const saved = writeDataFile(INITIAL_SEED_DATA);
-    res.json(saved);
+    try {
+      const saved = resetDatabaseToSeed();
+      res.json(saved);
+    } catch (error) {
+      console.error('SQLite reset error:', error);
+      res.status(500).json({ error: '데이터베이스 초기화에 실패했습니다.' });
+    }
   });
 
   const isProd = process.env.NODE_ENV === 'production';

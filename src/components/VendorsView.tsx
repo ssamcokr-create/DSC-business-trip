@@ -1,5 +1,16 @@
 import React, { useMemo, useState } from 'react';
-import { Plus, Copy, Pencil, Trash2, Search, X, UserPlus } from 'lucide-react';
+import {
+  Plus,
+  Copy,
+  Pencil,
+  Trash2,
+  Search,
+  X,
+  UserPlus,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
+} from 'lucide-react';
 import { Project, TripAssignment, VendorPerson } from '../types/trip';
 import { generateId } from '../utils/dateUtils';
 
@@ -22,6 +33,8 @@ export function VendorsView({
 }: VendorsViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [companyFilter, setCompanyFilter] = useState('all');
+  const [sortField, setSortField] = useState<'company' | 'name' | null>(null);
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
 
   const [modalOpen, setModalOpen] = useState(false);
   const [modalTitle, setModalTitle] = useState('협력업체 인원 등록');
@@ -43,9 +56,20 @@ export function VendorsView({
     return Array.from(set).sort();
   }, [vendors]);
 
+  const handleToggleSort = (field: 'company' | 'name') => {
+    if (sortField !== field) {
+      setSortField(field);
+      setSortOrder('asc');
+    } else if (sortOrder === 'asc') {
+      setSortOrder('desc');
+    } else {
+      setSortField(null);
+    }
+  };
+
   const filteredVendors = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return vendors.filter((v) => {
+    const list = vendors.filter((v) => {
       const matchCompany = companyFilter === 'all' || v.company === companyFilter;
       const matchQuery =
         !q ||
@@ -55,7 +79,22 @@ export function VendorsView({
         v.specialty.toLowerCase().includes(q);
       return matchCompany && matchQuery;
     });
-  }, [vendors, companyFilter, searchQuery]);
+
+    if (!sortField) return list;
+
+    return [...list].sort((a, b) => {
+      const valA = sortField === 'company' ? a.company : a.name;
+      const valB = sortField === 'company' ? b.company : b.name;
+      const cmp = valA.localeCompare(valB, 'ko');
+      if (cmp !== 0) {
+        return sortOrder === 'asc' ? cmp : -cmp;
+      }
+      // Secondary sort by the other field so identical companies/names stay neatly ordered
+      const secA = sortField === 'company' ? a.name : a.company;
+      const secB = sortField === 'company' ? b.name : b.company;
+      return secA.localeCompare(secB, 'ko');
+    });
+  }, [vendors, companyFilter, searchQuery, sortField, sortOrder]);
 
   const openAdd = () => {
     setEditingVendorId(null);
@@ -177,8 +216,47 @@ export function VendorsView({
           <table className="w-full text-left border-collapse text-sm">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
-                <th className="py-3 px-4 whitespace-nowrap">업체명</th>
-                <th className="py-3 px-4 whitespace-nowrap">성명</th>
+                <th className="py-3 px-3 text-center whitespace-nowrap w-14">순번</th>
+                <th className="py-3 px-4 whitespace-nowrap">
+                  <button
+                    type="button"
+                    onClick={() => handleToggleSort('company')}
+                    className={`inline-flex items-center gap-1 hover:text-slate-900 transition-colors ${
+                      sortField === 'company' ? 'text-blue-700 font-bold' : ''
+                    }`}
+                  >
+                    <span>업체명</span>
+                    {sortField === 'company' ? (
+                      sortOrder === 'asc' ? (
+                        <ArrowUp className="w-3.5 h-3.5" />
+                      ) : (
+                        <ArrowDown className="w-3.5 h-3.5" />
+                      )
+                    ) : (
+                      <ArrowUpDown className="w-3.5 h-3.5 text-slate-400" />
+                    )}
+                  </button>
+                </th>
+                <th className="py-3 px-4 whitespace-nowrap">
+                  <button
+                    type="button"
+                    onClick={() => handleToggleSort('name')}
+                    className={`inline-flex items-center gap-1 hover:text-slate-900 transition-colors ${
+                      sortField === 'name' ? 'text-blue-700 font-bold' : ''
+                    }`}
+                  >
+                    <span>성명</span>
+                    {sortField === 'name' ? (
+                      sortOrder === 'asc' ? (
+                        <ArrowUp className="w-3.5 h-3.5" />
+                      ) : (
+                        <ArrowDown className="w-3.5 h-3.5" />
+                      )
+                    ) : (
+                      <ArrowUpDown className="w-3.5 h-3.5 text-slate-400" />
+                    )}
+                  </button>
+                </th>
                 <th className="py-3 px-4 whitespace-nowrap">담당업무</th>
                 <th className="py-3 px-4 whitespace-nowrap">설비 / 분야</th>
                 <th className="py-3 px-4 whitespace-nowrap">연락처</th>
@@ -190,12 +268,12 @@ export function VendorsView({
             <tbody className="divide-y divide-slate-100">
               {filteredVendors.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-10 text-center text-xs text-slate-500">
+                  <td colSpan={9} className="py-10 text-center text-xs text-slate-500">
                     등록된 협력업체 인원이 없습니다.
                   </td>
                 </tr>
               ) : (
-                filteredVendors.map((vendor) => {
+                filteredVendors.map((vendor, index) => {
                   const assignedCount = assignments.filter(
                     (a) =>
                       a.personType === 'vendor' &&
@@ -207,6 +285,9 @@ export function VendorsView({
 
                   return (
                     <tr key={vendor.id} className="hover:bg-slate-50/70 transition-colors">
+                      <td className="py-3 px-3 text-center text-xs font-mono-num text-slate-500 whitespace-nowrap">
+                        {index + 1}
+                      </td>
                       <td className="py-3 px-4 font-semibold text-slate-900 whitespace-nowrap">
                         {vendor.company}
                       </td>

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Plus, Pencil, Trash2, Search, X } from 'lucide-react';
+import { Plus, Pencil, Trash2, Search, X, ArrowUpDown, ArrowUp, ArrowDown } from 'lucide-react';
 import { Project, TeamMember, TripAssignment } from '../types/trip';
 import { calculateTripDays, generateId } from '../utils/dateUtils';
 
@@ -21,6 +21,7 @@ export function TeamMembersView({
   onNavigateToProject,
 }: TeamMembersViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
+  const [nameSortOrder, setNameSortOrder] = useState<'asc' | 'desc' | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingMember, setEditingMember] = useState<TeamMember | null>(null);
 
@@ -75,16 +76,27 @@ export function TeamMembersView({
     setModalOpen(false);
   };
 
+  const handleToggleNameSort = () => {
+    setNameSortOrder((prev) => (prev === null ? 'asc' : prev === 'asc' ? 'desc' : null));
+  };
+
   const filteredMembers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return teamMembers.filter(
+    const list = teamMembers.filter(
       (m) =>
         !q ||
         m.name.toLowerCase().includes(q) ||
         m.position.toLowerCase().includes(q) ||
         m.defaultTask.toLowerCase().includes(q)
     );
-  }, [teamMembers, searchQuery]);
+
+    if (!nameSortOrder) return list;
+
+    return [...list].sort((a, b) => {
+      const cmp = a.name.localeCompare(b.name, 'ko');
+      return nameSortOrder === 'asc' ? cmp : -cmp;
+    });
+  }, [teamMembers, searchQuery, nameSortOrder]);
 
   return (
     <div className="space-y-5">
@@ -125,7 +137,25 @@ export function TeamMembersView({
           <table className="w-full text-left border-collapse text-sm">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
-                <th className="py-3 px-4 whitespace-nowrap">성명</th>
+                <th className="py-3 px-3 text-center whitespace-nowrap w-14">순번</th>
+                <th className="py-3 px-4 whitespace-nowrap">
+                  <button
+                    type="button"
+                    onClick={handleToggleNameSort}
+                    className={`inline-flex items-center gap-1 hover:text-slate-900 transition-colors ${
+                      nameSortOrder ? 'text-blue-700 font-bold' : ''
+                    }`}
+                  >
+                    <span>성명</span>
+                    {nameSortOrder === 'asc' ? (
+                      <ArrowUp className="w-3.5 h-3.5" />
+                    ) : nameSortOrder === 'desc' ? (
+                      <ArrowDown className="w-3.5 h-3.5" />
+                    ) : (
+                      <ArrowUpDown className="w-3.5 h-3.5 text-slate-400" />
+                    )}
+                  </button>
+                </th>
                 <th className="py-3 px-4 whitespace-nowrap">직급 / 직책</th>
                 <th className="py-3 px-4 whitespace-nowrap">주 담당업무</th>
                 <th className="py-3 px-4 whitespace-nowrap">연락처</th>
@@ -138,12 +168,12 @@ export function TeamMembersView({
             <tbody className="divide-y divide-slate-100">
               {filteredMembers.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-10 text-center text-xs text-slate-500">
+                  <td colSpan={9} className="py-10 text-center text-xs text-slate-500">
                     등록된 선행기술팀 인원이 없습니다.
                   </td>
                 </tr>
               ) : (
-                filteredMembers.map((member) => {
+                filteredMembers.map((member, index) => {
                   const trips = assignments.filter(
                     (a) =>
                       a.personType === 'internal' &&
@@ -160,6 +190,9 @@ export function TeamMembersView({
 
                   return (
                     <tr key={member.id} className="hover:bg-slate-50/70 transition-colors">
+                      <td className="py-3 px-3 text-center text-xs font-mono-num text-slate-500 whitespace-nowrap">
+                        {index + 1}
+                      </td>
                       <td className="py-3 px-4 whitespace-nowrap">
                         <div className="font-semibold text-slate-900">{member.name}</div>
                         {!member.active && (

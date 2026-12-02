@@ -7,6 +7,10 @@ import {
   Search,
   UserPlus,
   CalendarClock,
+  EyeOff,
+  Eye,
+  ArrowUp,
+  ArrowDown,
 } from 'lucide-react';
 import { Project, TripAssignment, TripStatus } from '../types/trip';
 import {
@@ -29,6 +33,11 @@ interface ProjectScheduleViewProps {
   onCopyAssignment: (assignment: TripAssignment) => void;
   onDeleteAssignment: (assignmentId: string) => void;
   onQuickStatusChange: (assignmentId: string, status: TripStatus) => void;
+  onMoveAssignment: (
+    assignmentId: string,
+    direction: 'up' | 'down',
+    visibleIdsInProject: string[]
+  ) => void;
 }
 
 export function ProjectScheduleView({
@@ -44,10 +53,21 @@ export function ProjectScheduleView({
   onCopyAssignment,
   onDeleteAssignment,
   onQuickStatusChange,
+  onMoveAssignment,
 }: ProjectScheduleViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | TripStatus>('all');
   const [onlyInternal, setOnlyInternal] = useState(false);
+  const [hideCompletedRosters, setHideCompletedRosters] = useState(true);
+  const [manualRosterVisibility, setManualRosterVisibility] = useState<Record<string, boolean>>({});
+  const [selectedRowId, setSelectedRowId] = useState<string | null>(null);
+
+  const toggleProjectRoster = (projectId: string, currentlyHidden: boolean) => {
+    setManualRosterVisibility((prev) => ({
+      ...prev,
+      [projectId]: currentlyHidden,
+    }));
+  };
 
   const sortedProjects = useMemo(() => {
     return [...projects]
@@ -126,6 +146,19 @@ export function ProjectScheduleView({
             />
             <span>선행기술팀(디에스시)만 보기</span>
           </label>
+
+          <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={hideCompletedRosters}
+              onChange={(e) => {
+                setHideCompletedRosters(e.target.checked);
+                setManualRosterVisibility({});
+              }}
+              className="rounded border-slate-300 text-blue-700 focus:ring-blue-600"
+            />
+            <span>출장완료 프로젝트 인원명단 숨김</span>
+          </label>
         </div>
 
         <button
@@ -200,6 +233,19 @@ export function ProjectScheduleView({
               }
               const subDiff = subActualDays - subPlannedDays;
               const isFocused = focusedProjectId === project.id;
+              const isProjectCompleted =
+                allProjectRows.length > 0 &&
+                allProjectRows.every((r) => r.status === '완료');
+              const isRosterHidden =
+                manualRosterVisibility[project.id] !== undefined
+                  ? !manualRosterVisibility[project.id]
+                  : hideCompletedRosters && isProjectCompleted;
+
+              const visibleRowIds = rows.map((r) => r.id);
+              const selectedRowInProject = rows.find((r) => r.id === selectedRowId) || null;
+              const selectedRowIndex = selectedRowInProject
+                ? visibleRowIds.indexOf(selectedRowInProject.id)
+                : -1;
 
               return (
                 <section
@@ -223,9 +269,66 @@ export function ProjectScheduleView({
                       <div className="text-xs text-slate-300 font-mono-num whitespace-nowrap">
                         총 {rows.length}명 (준비 {subPreparing} / 출장중 {subActive} / 완료 {subCompleted})
                       </div>
+                      {isProjectCompleted && (
+                        <>
+                          <span className="text-slate-400 text-xs">·</span>
+                          <span className="text-xs font-semibold text-sky-300 whitespace-nowrap">
+                            출장완료 (계획 {subPlannedDays}일 / 실적 {subActualDays}일)
+                          </span>
+                        </>
+                      )}
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {selectedRowInProject && !isRosterHidden && (
+                        <div className="inline-flex items-center gap-1 bg-slate-700/90 border border-slate-600 rounded-md px-2 py-1 mr-1">
+                          <span className="text-[11px] text-blue-200 font-medium mr-1 whitespace-nowrap">
+                            선택: {selectedRowInProject.company} {selectedRowInProject.name}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={selectedRowIndex <= 0}
+                            onClick={() =>
+                              onMoveAssignment(selectedRowInProject.id, 'up', visibleRowIds)
+                            }
+                            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[11px] font-medium bg-blue-600 hover:bg-blue-500 disabled:bg-slate-600 disabled:text-slate-400 text-white rounded transition-colors whitespace-nowrap"
+                            title="선택한 행 위로 이동"
+                          >
+                            <ArrowUp className="w-3 h-3" />
+                            <span>위로</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={selectedRowIndex === -1 || selectedRowIndex >= rows.length - 1}
+                            onClick={() =>
+                              onMoveAssignment(selectedRowInProject.id, 'down', visibleRowIds)
+                            }
+                            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[11px] font-medium bg-blue-600 hover:bg-blue-500 disabled:bg-slate-600 disabled:text-slate-400 text-white rounded transition-colors whitespace-nowrap"
+                            title="선택한 행 아래로 이동"
+                          >
+                            <ArrowDown className="w-3 h-3" />
+                            <span>아래로</span>
+                          </button>
+                        </div>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => toggleProjectRoster(project.id, isRosterHidden)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium bg-slate-700 hover:bg-slate-600 text-slate-100 rounded-md transition-colors whitespace-nowrap"
+                        title={isRosterHidden ? '인원명단 펼치기' : '인원명단 숨기기'}
+                      >
+                        {isRosterHidden ? (
+                          <>
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>명단 보기</span>
+                          </>
+                        ) : (
+                          <>
+                            <EyeOff className="w-3.5 h-3.5" />
+                            <span>명단 숨김</span>
+                          </>
+                        )}
+                      </button>
                       <button
                         type="button"
                         onClick={() => onOpenAddMember(project)}
@@ -256,10 +359,12 @@ export function ProjectScheduleView({
                   </div>
 
                   {/* Spreadsheet Table */}
-                  <div className="overflow-x-auto schedule-scroll">
+                  {!isRosterHidden && (
+                    <div className="overflow-x-auto schedule-scroll">
                     <table className="w-full text-left border-collapse text-xs">
                       <thead>
                         <tr className="bg-slate-100 border-b border-slate-200 text-slate-700 font-semibold">
+                          <th className="py-2 px-2 text-center whitespace-nowrap w-12">순번</th>
                           <th className="py-2 px-3 whitespace-nowrap">소속 / 업체</th>
                           <th className="py-2 px-3 whitespace-nowrap">성명</th>
                           <th className="py-2 px-3 whitespace-nowrap min-w-[170px]">담당업무</th>
@@ -278,12 +383,12 @@ export function ProjectScheduleView({
                       <tbody className="divide-y divide-slate-100">
                         {rows.length === 0 ? (
                           <tr>
-                            <td colSpan={13} className="py-8 text-center text-slate-500">
+                            <td colSpan={14} className="py-8 text-center text-slate-500">
                               배정된 인원이 없습니다. 우측 상단 <span className="font-semibold text-blue-700">인원 추가</span> 버튼을 눌러 팀원 또는 협력업체를 추가하세요.
                             </td>
                           </tr>
                         ) : (
-                          rows.map((row) => {
+                          rows.map((row, index) => {
                             const pDays = calculateTripDays(
                               row.plannedStartDate,
                               row.plannedEndDate
@@ -308,13 +413,27 @@ export function ProjectScheduleView({
                               완료: '준비중',
                             };
 
+                            const isSelected = selectedRowId === row.id;
+
                             return (
                               <tr
                                 key={row.id}
-                                className={`hover:bg-blue-50/40 transition-colors ${
-                                  row.personType === 'internal' ? 'bg-slate-50/40' : 'bg-white'
+                                onClick={(e) => {
+                                  if ((e.target as HTMLElement).closest('button')) return;
+                                  setSelectedRowId((prev) => (prev === row.id ? null : row.id));
+                                }}
+                                title="클릭하여 행 선택 (위·아래 위치 이동 가능)"
+                                className={`cursor-pointer transition-colors ${
+                                  isSelected
+                                    ? 'bg-blue-100/75 ring-1 ring-inset ring-blue-500'
+                                    : row.personType === 'internal'
+                                      ? 'bg-slate-50/40 hover:bg-blue-50/40'
+                                      : 'bg-white hover:bg-blue-50/40'
                                 }`}
                               >
+                                <td className="py-2.5 px-2 text-center font-mono-num text-slate-500 whitespace-nowrap">
+                                  {index + 1}
+                                </td>
                                 <td className="py-2.5 px-3 whitespace-nowrap">
                                   <span
                                     className={
@@ -404,6 +523,40 @@ export function ProjectScheduleView({
                                   <div className="inline-flex items-center gap-1">
                                     <button
                                       type="button"
+                                      disabled={index === 0}
+                                      onClick={() => {
+                                        setSelectedRowId(row.id);
+                                        onMoveAssignment(row.id, 'up', visibleRowIds);
+                                      }}
+                                      className={`p-1.5 rounded transition-colors ${
+                                        isSelected
+                                          ? 'text-blue-700 bg-blue-100 hover:bg-blue-200 disabled:text-slate-300 disabled:bg-transparent'
+                                          : 'text-slate-400 hover:text-blue-700 hover:bg-blue-50 disabled:text-slate-200 disabled:hover:bg-transparent'
+                                      }`}
+                                      title="위로 이동"
+                                      aria-label="위로 이동"
+                                    >
+                                      <ArrowUp className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={index === rows.length - 1}
+                                      onClick={() => {
+                                        setSelectedRowId(row.id);
+                                        onMoveAssignment(row.id, 'down', visibleRowIds);
+                                      }}
+                                      className={`p-1.5 rounded transition-colors ${
+                                        isSelected
+                                          ? 'text-blue-700 bg-blue-100 hover:bg-blue-200 disabled:text-slate-300 disabled:bg-transparent'
+                                          : 'text-slate-400 hover:text-blue-700 hover:bg-blue-50 disabled:text-slate-200 disabled:hover:bg-transparent'
+                                      }`}
+                                      title="아래로 이동"
+                                      aria-label="아래로 이동"
+                                    >
+                                      <ArrowDown className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
                                       onClick={() => onEditAssignment(row)}
                                       className="p-1.5 text-slate-500 hover:text-blue-700 hover:bg-blue-50 rounded"
                                       title="계획·실적 일정 및 상세 편집"
@@ -439,7 +592,7 @@ export function ProjectScheduleView({
                       {rows.length > 0 && (
                         <tfoot>
                           <tr className="bg-slate-100/90 border-t-2 border-slate-300 font-semibold text-slate-900">
-                            <td colSpan={3} className="py-2.5 px-3 text-center tracking-wide">
+                            <td colSpan={4} className="py-2.5 px-3 text-center tracking-wide">
                               소계 ({rows.length}명)
                             </td>
                             <td className="py-2.5 px-2 text-center font-mono-num whitespace-nowrap">
@@ -476,7 +629,8 @@ export function ProjectScheduleView({
                         </tfoot>
                       )}
                     </table>
-                  </div>
+                    </div>
+                  )}
                 </section>
               );
             })}

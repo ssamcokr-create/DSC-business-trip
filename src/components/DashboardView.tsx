@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Calendar, ArrowUpRight, Search } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Calendar, ArrowUpRight, Search, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Project, TeamMember, TripAssignment, TripStatus } from '../types/trip';
 import {
   calculateTripDays,
@@ -29,7 +29,14 @@ export function DashboardView({
 }: DashboardViewProps) {
   const [memberFilter, setMemberFilter] = useState<MemberFilterStatus>('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [timelineRange, setTimelineRange] = useState<'2026-Q4' | '2027-Q1'>('2026-Q4');
+  const timelineScrollRef = useRef<HTMLDivElement | null>(null);
+  const dragStateRef = useRef<{
+    isDown: boolean;
+    startX: number;
+    scrollLeft: number;
+    moved: boolean;
+  }>({ isDown: false, startX: 0, scrollLeft: 0, moved: false });
+  const [isDraggingTimeline, setIsDraggingTimeline] = useState(false);
 
   const visibleProjectIds = useMemo(() => {
     return new Set(
@@ -198,29 +205,110 @@ export function DashboardView({
     return Array.from(map.values()).sort((a, b) => b.totalPeople - a.totalPeople);
   }, [filteredAssignments, projectMap]);
 
-  // Timeline window calculation (Oct 1, 2026 - Jan 31, 2027 OR Dec 1, 2026 - Mar 31, 2027)
+  // Continuous multi-year timeline window (2026.01 ~ 2027.12, auto-expanding to cover any trip dates)
+  const MONTH_WIDTH_PX = 165;
+
   const timelineWindow = useMemo(() => {
-    const start =
-      timelineRange === '2026-Q4' ? new Date(2026, 9, 1) : new Date(2026, 11, 1);
-    const end =
-      timelineRange === '2026-Q4' ? new Date(2027, 0, 31) : new Date(2027, 2, 31);
+    let minYear = 2026;
+    let maxYear = 2027;
+
+    for (const a of filteredAssignments) {
+      for (const dStr of [a.plannedStartDate, a.plannedEndDate, a.actualStartDate, a.actualEndDate]) {
+        const d = parseLocalDate(dStr);
+        if (d) {
+          if (d.getFullYear() < minYear) minYear = d.getFullYear();
+          if (d.getFullYear() > maxYear) maxYear = d.getFullYear();
+        }
+      }
+    }
+
+    const months: Array<{
+      label: string;
+      year: number;
+      month: number;
+      start: Date;
+      end: Date;
+    }> = [];
+
+    for (let y = minYear; y <= maxYear; y++) {
+      for (let m = 0; m < 12; m++) {
+        months.push({
+          label: `${y}.${String(m + 1).padStart(2, '0')}`,
+          year: y,
+          month: m,
+          start: new Date(y, m, 1),
+          end: new Date(y, m + 1, 1),
+        });
+      }
+    }
+
+    const start = months[0].start;
+    const end = months[months.length - 1].end;
     const totalMs = end.getTime() - start.getTime();
-    const months =
-      timelineRange === '2026-Q4'
-        ? [
-            { label: '2026.10', start: new Date(2026, 9, 1), end: new Date(2026, 10, 1) },
-            { label: '2026.11', start: new Date(2026, 10, 1), end: new Date(2026, 11, 1) },
-            { label: '2026.12', start: new Date(2026, 11, 1), end: new Date(2027, 0, 1) },
-            { label: '2027.01', start: new Date(2027, 0, 1), end: new Date(2027, 1, 1) },
-          ]
-        : [
-            { label: '2026.12', start: new Date(2026, 11, 1), end: new Date(2027, 0, 1) },
-            { label: '2027.01', start: new Date(2027, 0, 1), end: new Date(2027, 1, 1) },
-            { label: '2027.02', start: new Date(2027, 1, 1), end: new Date(2027, 2, 1) },
-            { label: '2027.03', start: new Date(2027, 2, 1), end: new Date(2027, 3, 1) },
-          ];
     return { start, end, totalMs, months };
-  }, [timelineRange]);
+  }, [filteredAssignments]);
+
+  const scrollToYearMonth = (year: number, monthZeroBased: number, smooth = true) => {
+    const el = timelineScrollRef.current;
+    if (!el) return;
+    const idx = timelineWindow.months.findIndex(
+      (m) => m.year === year && m.month === monthZeroBased
+    );
+    if (idx === -1) return;
+    el.scrollTo({
+      left: Math.max(0, idx * MONTH_WIDTH_PX),
+      behavior: smooth ? 'smooth' : 'auto',
+    });
+  };
+
+  useEffect(() => {
+    // Initially center near Oct 2026 so active trips are immediately visible
+    scrollToYearMonth(2026, 9, false);
+  }, [timelineWindow.months.length]);
+
+  const handlePanByMonths = (deltaMonths: number) => {
+    const el = timelineScrollRef.current;
+    if (!el) return;
+    el.scrollBy({
+      left: deltaMonths * MONTH_WIDTH_PX,
+      behavior: 'smooth',
+    });
+  };
+
+  const handleTimelineMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    const el = timelineScrollRef.current;
+    if (!el) return;
+    dragStateRef.current = {
+      isDown: true,
+      startX: e.pageX - el.offsetLeft,
+      scrollLeft: el.scrollLeft,
+      moved: false,
+    };
+    setIsDraggingTimeline(true);
+  };
+
+  const handleTimelineMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!dragStateRef.current.isDown) return;
+    const el = timelineScrollRef.current;
+    if (!el) return;
+    e.preventDefault();
+    const x = e.pageX - el.offsetLeft;
+    const walk = x - dragStateRef.current.startX;
+    if (Math.abs(walk) > 4) {
+      dragStateRef.current.moved = true;
+    }
+    el.scrollLeft = dragStateRef.current.scrollLeft - walk;
+  };
+
+  const handleTimelineMouseUpOrLeave = () => {
+    if (!dragStateRef.current.isDown) return;
+    dragStateRef.current.isDown = false;
+    setIsDraggingTimeline(false);
+    // Reset moved flag after click event cycle completes
+    setTimeout(() => {
+      dragStateRef.current.moved = false;
+    }, 0);
+  };
 
   const computeBarPercent = (sStr: string, eStr: string) => {
     const s = parseLocalDate(sStr);
@@ -233,17 +321,23 @@ export function DashboardView({
     if (eTime <= wStart || sTime >= wEnd || eTime <= sTime) return null;
     const left = ((sTime - wStart) / timelineWindow.totalMs) * 100;
     const width = ((eTime - sTime) / timelineWindow.totalMs) * 100;
-    return { left: `${left}%`, width: `${Math.max(width, 2)}%` };
+    return { left: `${left}%`, width: `${Math.max(width, 0.4)}%` };
   };
 
+  const todayDate = useMemo(() => new Date(), []);
+  const todayLabel = `${todayDate.getMonth() + 1}/${todayDate.getDate()}`;
+
   const todayMarkerLeft = useMemo(() => {
-    const today = new Date(2026, 10, 25); // 2026-11-25
-    const t = today.getTime();
+    const t = new Date(
+      todayDate.getFullYear(),
+      todayDate.getMonth(),
+      todayDate.getDate()
+    ).getTime();
     const wStart = timelineWindow.start.getTime();
     const wEnd = timelineWindow.end.getTime();
     if (t < wStart || t > wEnd) return null;
     return `${((t - wStart) / timelineWindow.totalMs) * 100}%`;
-  }, [timelineWindow]);
+  }, [timelineWindow, todayDate]);
 
   return (
     <div className="space-y-6">
@@ -507,110 +601,146 @@ export function DashboardView({
                 <span>선행기술팀 해외출장 월별 타임라인</span>
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
-                계획 일정(연한 막대) 및 실적·진행 일정(진한 막대)의 기간 중첩을 확인합니다.
+                화면을 좌우로 드래그하거나 이동 버튼을 눌러 과거·현재·미래 일정을 확인합니다.
               </p>
             </div>
-            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
-              <button
-                type="button"
-                onClick={() => setTimelineRange('2026-Q4')}
-                className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
-                  timelineRange === '2026-Q4'
-                    ? 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                2026.10 ~ 2027.01
-              </button>
-              <button
-                type="button"
-                onClick={() => setTimelineRange('2027-Q1')}
-                className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
-                  timelineRange === '2027-Q1'
-                    ? 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                2026.12 ~ 2027.03
-              </button>
+            <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+                <button
+                  type="button"
+                  onClick={() => handlePanByMonths(-3)}
+                  className="inline-flex items-center gap-0.5 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-white hover:text-slate-900 rounded-md transition-colors whitespace-nowrap"
+                  title="과거 3개월로 이동"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                  <span>과거</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    scrollToYearMonth(todayDate.getFullYear(), Math.max(0, todayDate.getMonth() - 1))
+                  }
+                  className="px-2.5 py-1 text-xs font-medium bg-white text-slate-900 shadow-sm rounded-md transition-colors whitespace-nowrap"
+                  title="현재 시점으로 이동"
+                >
+                  현재 ({todayDate.getFullYear()}.{String(todayDate.getMonth() + 1).padStart(2, '0')})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handlePanByMonths(3)}
+                  className="inline-flex items-center gap-0.5 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-white hover:text-slate-900 rounded-md transition-colors whitespace-nowrap"
+                  title="미래 3개월로 이동"
+                >
+                  <span>미래</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
           </div>
 
-          <div className="p-5 overflow-x-auto">
-            <div className="min-w-[600px]">
-              {/* Month Header */}
-              <div className="grid grid-cols-[110px_1fr] items-center border-b border-slate-200 pb-2 mb-3">
-                <div className="text-xs font-semibold text-slate-500">팀원</div>
-                <div className="grid grid-cols-4 text-xs font-mono-num font-semibold text-slate-600">
-                  {timelineWindow.months.map((m) => (
-                    <div key={m.label} className="border-l border-slate-200 pl-2">
-                      {m.label}
+          <div className="p-5">
+            <div
+              ref={timelineScrollRef}
+              onMouseDown={handleTimelineMouseDown}
+              onMouseMove={handleTimelineMouseMove}
+              onMouseUp={handleTimelineMouseUpOrLeave}
+              onMouseLeave={handleTimelineMouseUpOrLeave}
+              className={`overflow-x-auto schedule-scroll select-none pb-2 ${
+                isDraggingTimeline ? 'cursor-grabbing' : 'cursor-grab'
+              }`}
+            >
+              <div style={{ width: `${110 + timelineWindow.months.length * MONTH_WIDTH_PX}px` }}>
+                {/* Month Header */}
+                <div className="grid grid-cols-[110px_1fr] items-center border-b border-slate-200 pb-2 mb-3">
+                  <div className="sticky left-0 z-20 bg-white text-xs font-semibold text-slate-500 pr-2">
+                    팀원
+                  </div>
+                  <div
+                    className="grid text-xs font-mono-num font-semibold text-slate-600"
+                    style={{
+                      gridTemplateColumns: `repeat(${timelineWindow.months.length}, ${MONTH_WIDTH_PX}px)`,
+                    }}
+                  >
+                    {timelineWindow.months.map((m) => (
+                      <div key={m.label} className="border-l border-slate-200 pl-2">
+                        {m.label}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Member rows */}
+                <div className="space-y-2.5">
+                  {memberSummaries.map(({ member, trips }) => (
+                    <div key={member.id} className="grid grid-cols-[110px_1fr] items-center">
+                      <div className="sticky left-0 z-20 bg-white text-xs font-medium text-slate-800 truncate pr-2 py-1">
+                        {member.name}
+                      </div>
+                      <div className="relative h-7 bg-slate-50 rounded border border-slate-100">
+                        {/* Grid lines */}
+                        <div
+                          className="absolute inset-0 grid pointer-events-none"
+                          style={{
+                            gridTemplateColumns: `repeat(${timelineWindow.months.length}, ${MONTH_WIDTH_PX}px)`,
+                          }}
+                        >
+                          {timelineWindow.months.map((m) => (
+                            <div key={m.label} className="border-l border-slate-200/70 h-full" />
+                          ))}
+                        </div>
+                        {/* Today indicator */}
+                        {todayMarkerLeft && (
+                          <div
+                            className="absolute top-0 bottom-0 w-px bg-rose-500 z-10 pointer-events-none"
+                            style={{ left: todayMarkerLeft }}
+                            title={`오늘 (${todayLabel})`}
+                          />
+                        )}
+                        {trips.map((t) => {
+                          const prj = projectMap.get(t.projectId);
+                          const pPos = computeBarPercent(t.plannedStartDate, t.plannedEndDate);
+                          const aPos = computeBarPercent(t.actualStartDate, t.actualEndDate);
+                          const colorClass =
+                            t.status === '완료'
+                              ? 'bg-sky-500/85 border-sky-600 text-white'
+                              : t.status === '출장중'
+                                ? 'bg-emerald-600/90 border-emerald-700 text-white'
+                                : 'bg-amber-300/90 border-amber-400 text-amber-950';
+
+                          return (
+                            <div key={t.id}>
+                              {pPos && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (dragStateRef.current.moved) return;
+                                    onEditAssignment(t);
+                                  }}
+                                  title={`${prj?.vehicleModel || ''} (${t.plannedStartDate} ~ ${t.plannedEndDate})`}
+                                  className={`absolute top-1 h-5 rounded text-[10px] font-medium px-1.5 truncate border transition-opacity hover:opacity-90 ${colorClass}`}
+                                  style={pPos}
+                                >
+                                  {prj?.vehicleModel} {prj?.destination.split(' ')[0]}
+                                </button>
+                              )}
+                              {aPos && (
+                                <div
+                                  className="absolute bottom-0.5 h-1 rounded-full bg-slate-900/70 pointer-events-none"
+                                  style={aPos}
+                                />
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
                     </div>
                   ))}
                 </div>
               </div>
+            </div>
 
-              {/* Member rows */}
-              <div className="space-y-2.5">
-                {memberSummaries.map(({ member, trips }) => (
-                  <div key={member.id} className="grid grid-cols-[110px_1fr] items-center">
-                    <div className="text-xs font-medium text-slate-800 truncate pr-2">
-                      {member.name}
-                    </div>
-                    <div className="relative h-7 bg-slate-50 rounded border border-slate-100">
-                      {/* Grid lines */}
-                      <div className="absolute inset-0 grid grid-cols-4 pointer-events-none">
-                        {timelineWindow.months.map((m) => (
-                          <div key={m.label} className="border-l border-slate-200/70 h-full" />
-                        ))}
-                      </div>
-                      {/* Today indicator */}
-                      {todayMarkerLeft && (
-                        <div
-                          className="absolute top-0 bottom-0 w-px bg-rose-500 z-10 pointer-events-none"
-                          style={{ left: todayMarkerLeft }}
-                          title="오늘 (2026-11-25)"
-                        />
-                      )}
-                      {trips.map((t) => {
-                        const prj = projectMap.get(t.projectId);
-                        const pPos = computeBarPercent(t.plannedStartDate, t.plannedEndDate);
-                        const aPos = computeBarPercent(t.actualStartDate, t.actualEndDate);
-                        const colorClass =
-                          t.status === '완료'
-                            ? 'bg-sky-500/85 border-sky-600 text-white'
-                            : t.status === '출장중'
-                              ? 'bg-emerald-600/90 border-emerald-700 text-white'
-                              : 'bg-amber-300/90 border-amber-400 text-amber-950';
-
-                        return (
-                          <div key={t.id}>
-                            {pPos && (
-                              <button
-                                type="button"
-                                onClick={() => onEditAssignment(t)}
-                                title={`${prj?.vehicleModel || ''} (${t.plannedStartDate} ~ ${t.plannedEndDate})`}
-                                className={`absolute top-1 h-5 rounded text-[10px] font-medium px-1.5 truncate border transition-opacity hover:opacity-90 ${colorClass}`}
-                                style={pPos}
-                              >
-                                {prj?.vehicleModel} {prj?.destination.split(' ')[0]}
-                              </button>
-                            )}
-                            {aPos && (
-                              <div
-                                className="absolute bottom-0.5 h-1 rounded-full bg-slate-900/70 pointer-events-none"
-                                style={aPos}
-                              />
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <div className="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center gap-5 text-[11px] text-slate-600">
+            <div className="mt-3 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-4 text-[11px] text-slate-600">
+              <div className="flex flex-wrap items-center gap-5">
                 <span className="inline-flex items-center gap-1.5">
                   <span className="w-3 h-3 rounded bg-amber-300 border border-amber-400" />
                   준비중
@@ -629,9 +759,13 @@ export function DashboardView({
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span className="w-px h-3 bg-rose-500" />
-                  기준일 (11/25)
+                  기준일 ({todayLabel})
                 </span>
               </div>
+              <span className="text-slate-400">
+                좌우 드래그하여 {timelineWindow.months[0]?.label} ~{' '}
+                {timelineWindow.months[timelineWindow.months.length - 1]?.label} 이동
+              </span>
             </div>
           </div>
         </section>

@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Menu, Plus, RotateCcw, AlertTriangle } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Menu, Plus, RotateCcw, AlertTriangle, Save } from 'lucide-react';
 import {
   AppDatabase,
   Project,
@@ -76,18 +76,38 @@ export default function App() {
     };
   }, []);
 
+  const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
+
+  const enqueueSave = (snapshot: AppDatabase, notifyOnSuccess = false) => {
+    saveQueueRef.current = saveQueueRef.current
+      .then(async () => {
+        const res = await fetch('/api/data', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(snapshot),
+        });
+        if (!res.ok) {
+          throw new Error('Save failed');
+        }
+        if (notifyOnSuccess) {
+          showToast('SQLite 데이터베이스에 저장되었습니다.');
+        }
+      })
+      .catch(() => {
+        showToast('데이터 저장 중 오류가 발생했습니다.');
+      });
+  };
+
   const persistDb = (updater: (prev: AppDatabase) => AppDatabase) => {
     setDb((prev) => {
       const next = updater(prev);
-      fetch('/api/data', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(next),
-      }).catch(() => {
-        // Silent retry/fallback
-      });
+      enqueueSave(next);
       return next;
     });
+  };
+
+  const handleManualSave = () => {
+    enqueueSave(db, true);
   };
 
   const years = useMemo(() => {
@@ -158,6 +178,29 @@ export default function App() {
       ...prev,
       assignments: prev.assignments.map((a) => (a.id === assignmentId ? { ...a, status } : a)),
     }));
+  };
+
+  const handleMoveAssignment = (
+    assignmentId: string,
+    direction: 'up' | 'down',
+    visibleIdsInProject: string[]
+  ) => {
+    const currentIdx = visibleIdsInProject.indexOf(assignmentId);
+    if (currentIdx === -1) return;
+    const targetIdx = direction === 'up' ? currentIdx - 1 : currentIdx + 1;
+    if (targetIdx < 0 || targetIdx >= visibleIdsInProject.length) return;
+    const targetId = visibleIdsInProject[targetIdx];
+
+    persistDb((prev) => {
+      const idxA = prev.assignments.findIndex((a) => a.id === assignmentId);
+      const idxB = prev.assignments.findIndex((a) => a.id === targetId);
+      if (idxA === -1 || idxB === -1) return prev;
+      const next = [...prev.assignments];
+      const temp = next[idxA];
+      next[idxA] = next[idxB];
+      next[idxB] = temp;
+      return { ...prev, assignments: next };
+    });
   };
 
   const handleAddAssignmentsToProject = (
@@ -414,6 +457,15 @@ export default function App() {
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
+              onClick={handleManualSave}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors whitespace-nowrap"
+              title="SQLite 데이터베이스에 즉시 저장"
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>저장</span>
+            </button>
+            <button
+              type="button"
               onClick={handleResetToSample}
               className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors whitespace-nowrap"
               title="초기 데이터 복원"
@@ -482,6 +534,7 @@ export default function App() {
                   onCopyAssignment={handleCopyAssignment}
                   onDeleteAssignment={handleDeleteAssignment}
                   onQuickStatusChange={handleQuickStatusChange}
+                  onMoveAssignment={handleMoveAssignment}
                 />
               )}
 
