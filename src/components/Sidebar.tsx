@@ -1,4 +1,14 @@
-import { LayoutDashboard, Table2, Users, Building2, Download, Presentation, X } from 'lucide-react';
+import {
+  LayoutDashboard,
+  Table2,
+  Users,
+  Building2,
+  Download,
+  Presentation,
+  X,
+  KeyRound,
+  Lock,
+} from 'lucide-react';
 import { WorkspaceTab } from '../types/trip';
 
 interface SidebarProps {
@@ -9,6 +19,8 @@ interface SidebarProps {
   onSelectYear: (year: number | 'all') => void;
   onExportCsv: () => void;
   onExportPptx: () => void;
+  onOpenPasswordSettings: () => void;
+  onLockScreen: () => void;
   counts: {
     projects: number;
     teamMembers: number;
@@ -27,6 +39,8 @@ export function Sidebar({
   onSelectYear,
   onExportCsv,
   onExportPptx,
+  onOpenPasswordSettings,
+  onLockScreen,
   counts,
   mobileOpen,
   onCloseMobile,
@@ -151,6 +165,33 @@ export function Sidebar({
           <Download className="w-3.5 h-3.5 shrink-0" />
           <span>엑셀(CSV) 내보내기</span>
         </button>
+
+        <div className="pt-2 mt-2 border-t border-slate-800 flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              onOpenPasswordSettings();
+              onCloseMobile();
+            }}
+            className="flex-1 flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 border border-slate-800 hover:border-slate-700 transition-colors whitespace-nowrap"
+          >
+            <KeyRound className="w-3.5 h-3.5 shrink-0" />
+            <span>비밀번호 설정</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onCloseMobile();
+              onLockScreen();
+            }}
+            className="flex items-center justify-center gap-1 px-2.5 py-2 rounded-lg text-xs font-medium text-slate-400 hover:text-white hover:bg-slate-800 border border-slate-800 hover:border-slate-700 transition-colors whitespace-nowrap"
+            title="화면 잠금"
+            aria-label="화면 잠금"
+          >
+            <Lock className="w-3.5 h-3.5 shrink-0" />
+            <span>잠금</span>
+          </button>
+        </div>
       </div>
     </div>
   );

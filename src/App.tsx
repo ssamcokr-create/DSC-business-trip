@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Menu, Plus, RotateCcw, AlertTriangle, Save } from 'lucide-react';
+import { Menu, Plus, RotateCcw, AlertTriangle, Save, KeyRound } from 'lucide-react';
 import {
   AppDatabase,
   Project,
@@ -9,7 +9,6 @@ import {
   VendorPerson,
   WorkspaceTab,
 } from './types/trip';
-import { INITIAL_SEED_DATA } from './data/seedData';
 import { generateId } from './utils/dateUtils';
 import { exportSchedulesToCsv } from './utils/exportCsv';
 import { exportSchedulesToPptx } from './utils/exportPptx';
@@ -22,6 +21,8 @@ import { TripAssignmentModal } from './components/TripAssignmentModal';
 import { AddMemberToProjectModal } from './components/AddMemberToProjectModal';
 import { ProjectModal } from './components/ProjectModal';
 import { ExportProjectsModal, ExportFormat } from './components/ExportProjectsModal';
+import { AuthGate } from './components/AuthGate';
+import { PasswordSettingsModal } from './components/PasswordSettingsModal';
 
 interface ConfirmState {
   title: string;
@@ -29,9 +30,30 @@ interface ConfirmState {
   onConfirm: () => void;
 }
 
+const EMPTY_DB: AppDatabase = {
+  teamMembers: [],
+  vendors: [],
+  projects: [],
+  assignments: [],
+  updatedAt: '',
+};
+
 export default function App() {
-  const [db, setDb] = useState<AppDatabase>(INITIAL_SEED_DATA);
-  const [loading, setLoading] = useState(true);
+  const [authToken, setAuthToken] = useState<string | null>(null);
+  const authTokenRef = useRef<string | null>(null);
+  const [authStatus, setAuthStatus] = useState<{
+    loading: boolean;
+    configured: boolean;
+    envOverride: boolean;
+  }>({
+    loading: true,
+    configured: true,
+    envOverride: false,
+  });
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
+
+  const [db, setDb] = useState<AppDatabase | null>(null);
+  const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('dashboard');
   const [selectedYear, setSelectedYear] = useState<number | 'all'>('all');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -43,6 +65,7 @@ export default function App() {
   const [editingProject, setEditingProject] = useState<Project | null>(null);
   const [focusedProjectId, setFocusedProjectId] = useState<string | null>(null);
   const [exportModalFormat, setExportModalFormat] = useState<ExportFormat | null>(null);
+  const [passwordSettingsOpen, setPasswordSettingsOpen] = useState(false);
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -53,10 +76,58 @@ export default function App() {
     }, 2600);
   };
 
+  const lockSession = (message?: string) => {
+    authTokenRef.current = null;
+    setAuthToken(null);
+    setDb(null);
+    setLoading(false);
+    setPasswordSettingsOpen(false);
+    setConfirmState(null);
+    setAuthNotice(message ?? '접속 인증이 만료되었습니다. 비밀번호를 다시 입력해 주세요.');
+  };
+
   useEffect(() => {
     let mounted = true;
-    fetch('/api/data')
+    fetch('/api/auth/status')
+      .then((res) => res.json())
+      .then((data: { configured?: boolean; envOverride?: boolean }) => {
+        if (mounted) {
+          setAuthStatus({
+            loading: false,
+            configured: Boolean(data?.configured),
+            envOverride: Boolean(data?.envOverride),
+          });
+        }
+      })
+      .catch(() => {
+        if (mounted) {
+          setAuthStatus({
+            loading: false,
+            configured: true,
+            envOverride: false,
+          });
+          setAuthNotice('인증 상태를 확인하지 못했습니다.');
+        }
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!authToken) return;
+    let mounted = true;
+    setLoading(true);
+
+    fetch('/api/data', {
+      headers: {
+        Authorization: `Bearer ${authToken}`,
+      },
+    })
       .then((res) => {
+        if (res.status === 401) {
+          throw new Error('UNAUTHORIZED');
+        }
         if (!res.ok) throw new Error('Failed to load');
         return res.json();
       })
@@ -65,27 +136,42 @@ export default function App() {
           setDb(data);
         }
       })
-      .catch(() => {
-        // Keep initial seed data on error
+      .catch((err: Error) => {
+        if (!mounted) return;
+        if (err.message === 'UNAUTHORIZED') {
+          lockSession();
+        } else {
+          showToast('데이터를 불러오는 중 오류가 발생했습니다.');
+        }
       })
       .finally(() => {
         if (mounted) setLoading(false);
       });
+
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [authToken]);
 
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
 
   const enqueueSave = (snapshot: AppDatabase, notifyOnSuccess = false) => {
     saveQueueRef.current = saveQueueRef.current
       .then(async () => {
+        const token = authTokenRef.current;
+        if (!token) return;
         const res = await fetch('/api/data', {
           method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
           body: JSON.stringify(snapshot),
         });
+        if (res.status === 401) {
+          lockSession();
+          return;
+        }
         if (!res.ok) {
           throw new Error('Save failed');
         }
@@ -100,6 +186,7 @@ export default function App() {
 
   const persistDb = (updater: (prev: AppDatabase) => AppDatabase) => {
     setDb((prev) => {
+      if (!prev) return prev;
       const next = updater(prev);
       enqueueSave(next);
       return next;
@@ -107,22 +194,25 @@ export default function App() {
   };
 
   const handleManualSave = () => {
+    if (!db) return;
     enqueueSave(db, true);
   };
 
+  const currentDb = db ?? EMPTY_DB;
+
   const years = useMemo(() => {
-    const set = new Set(db.projects.map((p) => p.year));
+    const set = new Set(currentDb.projects.map((p) => p.year));
     return Array.from(set).sort((a, b) => a - b);
-  }, [db.projects]);
+  }, [currentDb.projects]);
 
   const counts = useMemo(
     () => ({
-      projects: db.projects.length,
-      teamMembers: db.teamMembers.length,
-      vendors: db.vendors.length,
-      activeTrips: db.assignments.filter((a) => a.status === '출장중').length,
+      projects: currentDb.projects.length,
+      teamMembers: currentDb.teamMembers.length,
+      vendors: currentDb.vendors.length,
+      activeTrips: currentDb.assignments.filter((a) => a.status === '출장중').length,
     }),
-    [db]
+    [currentDb]
   );
 
   const tabTitles: Record<WorkspaceTab, string> = {
@@ -158,7 +248,7 @@ export default function App() {
   };
 
   const handleDeleteAssignment = (assignmentId: string) => {
-    const target = db.assignments.find((a) => a.id === assignmentId);
+    const target = currentDb.assignments.find((a) => a.id === assignmentId);
     setConfirmState({
       title: '출장 인원 삭제',
       message: `${target?.company || ''} ${target?.name || ''} 항목을 이 프로젝트에서 삭제하시겠습니까?`,
@@ -233,7 +323,7 @@ export default function App() {
       showToast('프로젝트 정보가 수정되었습니다.');
     } else {
       const newProjectId = generateId('prj');
-      const maxOrder = db.projects.reduce((m, p) => Math.max(m, p.order), 0);
+      const maxOrder = currentDb.projects.reduce((m, p) => Math.max(m, p.order), 0);
       const newProject: Project = {
         id: newProjectId,
         order: maxOrder + 1,
@@ -241,7 +331,7 @@ export default function App() {
       };
 
       const copiedAssignments: TripAssignment[] = copyFromProjectId
-        ? db.assignments
+        ? currentDb.assignments
             .filter((a) => a.projectId === copyFromProjectId)
             .map((a) => ({
               ...a,
@@ -275,7 +365,7 @@ export default function App() {
   };
 
   const handleDeleteProject = (projectId: string) => {
-    const prj = db.projects.find((p) => p.id === projectId);
+    const prj = currentDb.projects.find((p) => p.id === projectId);
     setConfirmState({
       title: '프로젝트 삭제',
       message: `"${prj?.vehicleModel} ${prj?.stage}" 프로젝트와 소속 출장 일정을 모두 삭제하시겠습니까?`,
@@ -309,7 +399,7 @@ export default function App() {
   };
 
   const handleDeleteTeamMember = (memberId: string) => {
-    const member = db.teamMembers.find((m) => m.id === memberId);
+    const member = currentDb.teamMembers.find((m) => m.id === memberId);
     setConfirmState({
       title: '선행기술팀 인원 삭제',
       message: `${member?.name || ''}님을 선행기술팀 인원 명단에서 삭제하시겠습니까? (기존 프로젝트 기록의 이름은 유지됩니다.)`,
@@ -340,7 +430,7 @@ export default function App() {
   };
 
   const handleDeleteVendor = (vendorId: string) => {
-    const v = db.vendors.find((item) => item.id === vendorId);
+    const v = currentDb.vendors.find((item) => item.id === vendorId);
     setConfirmState({
       title: '협력업체 인원 삭제',
       message: `${v?.company || ''} ${v?.name || ''} 인원을 명단에서 삭제하시겠습니까?`,
@@ -390,13 +480,35 @@ export default function App() {
       title: '기본 데이터 초기화',
       message: '현재 저장된 모든 변경사항을 초기 DSC 선행기술팀 기준 데이터로 되돌리시겠습니까?',
       onConfirm: () => {
-        fetch('/api/reset', { method: 'POST' })
-          .then((r) => r.json())
-          .then((data: AppDatabase) => setDb(data))
-          .catch(() => setDb(INITIAL_SEED_DATA))
+        const token = authTokenRef.current;
+        if (!token) {
+          lockSession();
+          return;
+        }
+        fetch('/api/reset', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        })
+          .then((r) => {
+            if (r.status === 401) throw new Error('UNAUTHORIZED');
+            if (!r.ok) throw new Error('RESET_FAILED');
+            return r.json();
+          })
+          .then((data: AppDatabase) => {
+            setDb(data);
+            showToast('초기 데이터로 복원되었습니다.');
+          })
+          .catch((err: Error) => {
+            if (err.message === 'UNAUTHORIZED') {
+              lockSession();
+            } else {
+              showToast('데이터 초기화 중 오류가 발생했습니다.');
+            }
+          })
           .finally(() => {
             setConfirmState(null);
-            showToast('초기 데이터로 복원되었습니다.');
           });
       },
     });
@@ -407,8 +519,25 @@ export default function App() {
     setActiveTab('projects');
   };
 
+  if (!authToken) {
+    return (
+      <AuthGate
+        loading={authStatus.loading}
+        configured={authStatus.configured}
+        noticeMessage={authNotice}
+        onAuthenticated={(token, envOverride) => {
+          authTokenRef.current = token;
+          setAuthToken(token);
+          setAuthNotice(null);
+          setAuthStatus({ loading: false, configured: true, envOverride });
+          setLoading(true);
+        }}
+      />
+    );
+  }
+
   const editingProjectObj = editingAssignment
-    ? db.projects.find((p) => p.id === editingAssignment.projectId) || null
+    ? currentDb.projects.find((p) => p.id === editingAssignment.projectId) || null
     : null;
 
   return (
@@ -424,6 +553,10 @@ export default function App() {
         onSelectYear={setSelectedYear}
         onExportCsv={() => setExportModalFormat('csv')}
         onExportPptx={() => setExportModalFormat('pptx')}
+        onOpenPasswordSettings={() => setPasswordSettingsOpen(true)}
+        onLockScreen={() =>
+          lockSession('화면이 잠겼습니다. 다시 접속하려면 비밀번호를 입력해 주세요.')
+        }
         counts={counts}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
@@ -449,12 +582,21 @@ export default function App() {
           <div className="hidden md:flex items-center gap-4 text-xs text-slate-500 whitespace-nowrap shrink-0">
             <span>조회 기준: {selectedYear === 'all' ? '전체 연도' : `${selectedYear}년`}</span>
             <span aria-hidden="true">·</span>
-            <span className="font-mono-num">선행기술팀 {db.teamMembers.length}명</span>
+            <span className="font-mono-num">선행기술팀 {currentDb.teamMembers.length}명</span>
             <span aria-hidden="true">·</span>
-            <span className="font-mono-num">협력업체 {db.vendors.length}명</span>
+            <span className="font-mono-num">협력업체 {currentDb.vendors.length}명</span>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setPasswordSettingsOpen(true)}
+              className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors whitespace-nowrap"
+              title="사용자 접속 비밀번호 설정"
+            >
+              <KeyRound className="w-3.5 h-3.5" />
+              <span>비밀번호 설정</span>
+            </button>
             <button
               type="button"
               onClick={handleManualSave}
@@ -489,7 +631,7 @@ export default function App() {
 
         {/* Main Workspace Content */}
         <main className="flex-1 p-4 lg:p-6 max-w-[1600px] w-full mx-auto">
-          {loading ? (
+          {loading || !db ? (
             <div className="space-y-4">
               <div className="grid grid-cols-2 md:grid-cols-6 gap-4">
                 {Array.from({ length: 6 }).map((_, idx) => (
@@ -505,9 +647,9 @@ export default function App() {
             <>
               {activeTab === 'dashboard' && (
                 <DashboardView
-                  projects={db.projects}
-                  teamMembers={db.teamMembers}
-                  assignments={db.assignments}
+                  projects={currentDb.projects}
+                  teamMembers={currentDb.teamMembers}
+                  assignments={currentDb.assignments}
                   selectedYear={selectedYear}
                   onEditAssignment={setEditingAssignment}
                   onNavigateToProjects={navigateToProject}
@@ -516,8 +658,8 @@ export default function App() {
 
               {activeTab === 'projects' && (
                 <ProjectScheduleView
-                  projects={db.projects}
-                  assignments={db.assignments}
+                  projects={currentDb.projects}
+                  assignments={currentDb.assignments}
                   selectedYear={selectedYear}
                   focusedProjectId={focusedProjectId}
                   onAddProject={() => {
@@ -540,9 +682,9 @@ export default function App() {
 
               {activeTab === 'team' && (
                 <TeamMembersView
-                  teamMembers={db.teamMembers}
-                  projects={db.projects}
-                  assignments={db.assignments}
+                  teamMembers={currentDb.teamMembers}
+                  projects={currentDb.projects}
+                  assignments={currentDb.assignments}
                   onSaveMember={handleSaveTeamMember}
                   onDeleteMember={handleDeleteTeamMember}
                   onNavigateToProject={navigateToProject}
@@ -551,9 +693,9 @@ export default function App() {
 
               {activeTab === 'vendors' && (
                 <VendorsView
-                  vendors={db.vendors}
-                  projects={db.projects}
-                  assignments={db.assignments}
+                  vendors={currentDb.vendors}
+                  projects={currentDb.projects}
+                  assignments={currentDb.assignments}
                   onSaveVendor={handleSaveVendor}
                   onDeleteVendor={handleDeleteVendor}
                   onAssignVendorToProject={handleAssignVendorToProject}
@@ -574,8 +716,8 @@ export default function App() {
 
       <AddMemberToProjectModal
         project={addMemberProject}
-        teamMembers={db.teamMembers}
-        vendors={db.vendors}
+        teamMembers={currentDb.teamMembers}
+        vendors={currentDb.vendors}
         onClose={() => setAddMemberProject(null)}
         onAddAssignments={handleAddAssignmentsToProject}
       />
@@ -583,7 +725,7 @@ export default function App() {
       <ProjectModal
         open={projectModalOpen}
         editingProject={editingProject}
-        existingProjects={db.projects}
+        existingProjects={currentDb.projects}
         onClose={() => {
           setProjectModalOpen(false);
           setEditingProject(null);
@@ -594,24 +736,39 @@ export default function App() {
       <ExportProjectsModal
         open={exportModalFormat !== null}
         format={exportModalFormat ?? 'pptx'}
-        projects={db.projects}
-        assignments={db.assignments}
+        projects={currentDb.projects}
+        assignments={currentDb.assignments}
         selectedYear={selectedYear}
         focusedProjectId={focusedProjectId}
         onClose={() => setExportModalFormat(null)}
         onConfirmExport={(selectedProjects, fmt) => {
           setExportModalFormat(null);
           if (fmt === 'pptx') {
-            exportSchedulesToPptx(selectedProjects, db.assignments, selectedYear)
+            exportSchedulesToPptx(selectedProjects, currentDb.assignments, selectedYear)
               .then(() =>
                 showToast(`선택한 ${selectedProjects.length}개 프로젝트 PPT 파일이 생성되었습니다.`)
               )
               .catch(() => showToast('PPT 파일 생성 중 오류가 발생했습니다.'));
           } else {
-            exportSchedulesToCsv(selectedProjects, db.assignments);
+            exportSchedulesToCsv(selectedProjects, currentDb.assignments);
             showToast(`선택한 ${selectedProjects.length}개 프로젝트 엑셀(CSV) 파일이 생성되었습니다.`);
           }
         }}
+      />
+
+      <PasswordSettingsModal
+        open={passwordSettingsOpen}
+        authToken={authToken}
+        envOverride={authStatus.envOverride}
+        onClose={() => setPasswordSettingsOpen(false)}
+        onTokenUpdated={(newToken) => {
+          authTokenRef.current = newToken;
+          setAuthToken(newToken);
+          showToast('접속 비밀번호가 변경되었습니다.');
+        }}
+        onLockScreen={() =>
+          lockSession('화면이 잠겼습니다. 다시 접속하려면 비밀번호를 입력해 주세요.')
+        }
       />
 
       {/* Delete Confirmation Dialog */}

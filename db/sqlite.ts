@@ -408,3 +408,79 @@ export function resetDatabaseToSeed(): AppDatabase {
   const db = getDb();
   return writeAllToSqlite(db, INITIAL_SEED_DATA);
 }
+
+export interface AuthConfigRecord {
+  hasStoredPassword: boolean;
+  passwordHash: string | null;
+  passwordSalt: string | null;
+  tokenVersion: number;
+}
+
+export function getAuthConfig(): AuthConfigRecord {
+  const db = getDb();
+  const rows = db
+    .prepare(
+      "SELECT key, value FROM app_meta WHERE key IN ('access_password_hash', 'access_password_salt', 'auth_token_version')"
+    )
+    .all() as Array<{ key: string; value: string }>;
+
+  const map = new Map(rows.map((r) => [r.key, r.value]));
+  const passwordHash = map.get('access_password_hash') ?? null;
+  const passwordSalt = map.get('access_password_salt') ?? null;
+  const parsedVersion = Number.parseInt(map.get('auth_token_version') ?? '1', 10);
+
+  return {
+    hasStoredPassword: Boolean(passwordHash && passwordSalt),
+    passwordHash,
+    passwordSalt,
+    tokenVersion: Number.isFinite(parsedVersion) && parsedVersion > 0 ? parsedVersion : 1,
+  };
+}
+
+export function claimInitialPassword(hash: string, salt: string): boolean {
+  const db = getDb();
+  const selectExisting = db.prepare(
+    "SELECT value FROM app_meta WHERE key = 'access_password_hash'"
+  );
+  const upsertMeta = db.prepare(`
+    INSERT INTO app_meta (key, value) VALUES (?, ?)
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value
+  `);
+
+  const runClaim = db.transaction(() => {
+    const existing = selectExisting.get() as { value: string } | undefined;
+    if (existing?.value) {
+      return false;
+    }
+    upsertMeta.run('access_password_hash', hash);
+    upsertMeta.run('access_password_salt', salt);
+    upsertMeta.run('auth_token_version', '1');
+    return true;
+  });
+
+  return runClaim();
+}
+
+export function updateAccessPassword(hash: string, salt: string): number {
+  const db = getDb();
+  const selectVersion = db.prepare(
+    "SELECT value FROM app_meta WHERE key = 'auth_token_version'"
+  );
+  const upsertMeta = db.prepare(`
+    INSERT INTO app_meta (key, value) VALUES (?, ?)
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value
+  `);
+
+  const runUpdate = db.transaction(() => {
+    const row = selectVersion.get() as { value: string } | undefined;
+    const current = Number.parseInt(row?.value ?? '1', 10);
+    const nextVersion = Number.isFinite(current) && current > 0 ? current + 1 : 2;
+    upsertMeta.run('access_password_hash', hash);
+    upsertMeta.run('access_password_salt', salt);
+    upsertMeta.run('auth_token_version', String(nextVersion));
+    return nextVersion;
+  });
+
+  return runUpdate();
+}
+
