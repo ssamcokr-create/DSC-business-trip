@@ -85,24 +85,24 @@ export function PasswordSettingsModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
       <div className="fixed inset-0" onClick={onClose} aria-hidden="true" />
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="password-settings-title"
-        className="relative z-10 w-full max-w-md bg-white rounded-xl shadow-2xl border border-slate-200 overflow-hidden"
+        className="relative z-10 w-full max-w-md bg-[#18181b] text-[#f2efeb] rounded-xl shadow-2xl border border-[rgba(242,239,235,0.15)] overflow-hidden"
       >
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-[rgba(242,239,235,0.1)]">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center">
+            <div className="w-8 h-8 rounded bg-[rgba(255,255,255,0.06)] text-[#f2efeb] flex items-center justify-center">
               <KeyRound className="w-4 h-4" />
             </div>
             <div>
-              <h2 id="password-settings-title" className="text-sm font-bold text-slate-900">
+              <h2 id="password-settings-title" className="text-sm font-bold text-[#f2efeb]">
                 사용자 접속 비밀번호 설정
               </h2>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[11px] text-[rgba(242,239,235,0.5)]">
                 링크 접속 시 요구되는 공용 접속 비밀번호를 관리합니다.
               </p>
             </div>
@@ -110,19 +110,19 @@ export function PasswordSettingsModal({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+            className="p-1.5 rounded text-[rgba(242,239,235,0.5)] hover:text-white hover:bg-white/10"
             aria-label="닫기"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-5">
+        <div className="p-6">
           {envOverride ? (
             <div className="space-y-4">
-              <div className="rounded-lg bg-amber-50 border border-amber-200 p-3.5 flex items-start gap-2.5">
-                <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                <div className="text-xs text-amber-900 leading-relaxed">
+              <div className="rounded bg-amber-500/10 border border-amber-500/20 p-3.5 flex items-start gap-2.5">
+                <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                <div className="text-xs text-amber-200 leading-relaxed">
                   현재 서버 환경 변수(<span className="font-mono font-semibold">APP_ACCESS_PASSCODE</span>)로 접속 비밀번호가 지정되어 있어 화면에서 직접 변경할 수 없습니다. 변경하려면 호스팅 환경 설정(Secrets)을 수정해 주세요.
                 </div>
               </div>
@@ -134,7 +134,7 @@ export function PasswordSettingsModal({
                     onClose();
                     onLockScreen();
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[rgba(242,239,235,0.8)] bg-white/5 hover:bg-white/10 rounded border border-[rgba(242,239,235,0.15)]"
                 >
                   <Lock className="w-3.5 h-3.5" />
                   <span>화면 잠금</span>
@@ -142,7 +142,7 @@ export function PasswordSettingsModal({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-md"
+                  className="px-4 py-2 text-xs font-semibold text-white bg-[#3b82f6] hover:bg-blue-600 rounded"
                 >
                   확인
                 </button>
@@ -153,20 +153,20 @@ export function PasswordSettingsModal({
               {error && (
                 <div
                   role="alert"
-                  className="rounded-lg bg-rose-50 border border-rose-200 px-3 py-2 text-xs text-rose-700 font-medium"
+                  className="rounded bg-rose-500/10 border border-rose-500/20 px-3 py-2 text-xs text-rose-300 font-medium"
                 >
                   {error}
                 </div>
               )}
 
               <div className="flex items-center justify-between">
-                <span className="text-xs text-slate-500">
+                <span className="text-[11px] text-[rgba(242,239,235,0.5)]">
                   비밀번호 변경 시 기존 접속 세션은 자동으로 만료됩니다.
                 </span>
                 <button
                   type="button"
                   onClick={() => setShowPasswords((prev) => !prev)}
-                  className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 hover:text-slate-900 shrink-0"
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-[rgba(242,239,235,0.7)] hover:text-white shrink-0"
                 >
                   {showPasswords ? (
                     <>
@@ -185,7 +185,7 @@ export function PasswordSettingsModal({
               <div className="space-y-1">
                 <label
                   htmlFor="current-access-password"
-                  className="block text-xs font-semibold text-slate-700"
+                  className="block text-xs font-semibold text-[rgba(242,239,235,0.8)]"
                 >
                   현재 비밀번호
                 </label>
@@ -196,14 +196,14 @@ export function PasswordSettingsModal({
                   onChange={(e) => setCurrentPassword(e.target.value)}
                   placeholder="현재 사용 중인 비밀번호"
                   autoComplete="current-password"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
+                  className="w-full rounded border border-[rgba(242,239,235,0.2)] bg-black/40 px-3 py-2 text-sm text-[#f2efeb] placeholder:text-[rgba(242,239,235,0.3)] focus:border-[#3b82f6] focus:outline-none focus:ring-2 focus:ring-[#3b82f6]/20"
                 />
               </div>
 
               <div className="space-y-1">
                 <label
                   htmlFor="new-access-password"
-                  className="block text-xs font-semibold text-slate-700"
+                  className="block text-xs font-semibold text-[rgba(242,239,235,0.8)]"
                 >
                   새 비밀번호 (4자 이상)
                 </label>
@@ -214,14 +214,14 @@ export function PasswordSettingsModal({
                   onChange={(e) => setNewPassword(e.target.value)}
                   placeholder="새 비밀번호 입력"
                   autoComplete="new-password"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
+                  className="w-full rounded border border-[rgba(242,239,235,0.2)] bg-black/40 px-3 py-2 text-sm text-[#f2efeb] placeholder:text-[rgba(242,239,235,0.3)] focus:border-[#3b82f6] focus:outline-none focus:ring-2 focus:ring-[#3b82f6]/20"
                 />
               </div>
 
               <div className="space-y-1">
                 <label
                   htmlFor="confirm-new-access-password"
-                  className="block text-xs font-semibold text-slate-700"
+                  className="block text-xs font-semibold text-[rgba(242,239,235,0.8)]"
                 >
                   새 비밀번호 확인
                 </label>
@@ -232,18 +232,18 @@ export function PasswordSettingsModal({
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="새 비밀번호 다시 입력"
                   autoComplete="new-password"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
+                  className="w-full rounded border border-[rgba(242,239,235,0.2)] bg-black/40 px-3 py-2 text-sm text-[#f2efeb] placeholder:text-[rgba(242,239,235,0.3)] focus:border-[#3b82f6] focus:outline-none focus:ring-2 focus:ring-[#3b82f6]/20"
                 />
               </div>
 
-              <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+              <div className="flex items-center justify-between pt-3 border-t border-[rgba(242,239,235,0.1)]">
                 <button
                   type="button"
                   onClick={() => {
                     onClose();
                     onLockScreen();
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[rgba(242,239,235,0.8)] bg-white/5 hover:bg-white/10 rounded border border-[rgba(242,239,235,0.15)]"
                 >
                   <Lock className="w-3.5 h-3.5" />
                   <span>화면 잠금</span>
@@ -253,14 +253,14 @@ export function PasswordSettingsModal({
                   <button
                     type="button"
                     onClick={onClose}
-                    className="px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50"
+                    className="px-3.5 py-2 text-xs font-medium text-[rgba(242,239,235,0.8)] bg-transparent border border-[rgba(242,239,235,0.2)] rounded hover:bg-white/5"
                   >
                     취소
                   </button>
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 disabled:bg-blue-400 rounded-md"
+                    className="px-4 py-2 text-xs font-semibold text-white bg-[#3b82f6] hover:bg-blue-600 disabled:bg-blue-400 rounded shadow-xs"
                   >
                     {submitting ? '변경 중...' : '비밀번호 저장'}
                   </button>

@@ -75,7 +75,6 @@ export function ProjectScheduleView({
       .sort((a, b) => a.year - b.year || a.order - b.order);
   }, [projects, selectedYear]);
 
-  // Group projects by year to render year separator bands (e.g. 2026, 2027)
   const groupedByYear = useMemo(() => {
     const groups: Array<{ year: number; items: Project[] }> = [];
     for (const p of sortedProjects) {
@@ -107,29 +106,29 @@ export function ProjectScheduleView({
   return (
     <div className="space-y-5">
       {/* Toolbar */}
-      <div className="bg-white border border-slate-200 rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-[rgba(255,255,255,0.02)] border border-[rgba(242,239,235,0.1)] rounded px-4 py-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-3.5 h-3.5 text-[rgba(242,239,235,0.4)] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="차종, 출장지, 업체, 성명, 업무 검색"
-              className="pl-8 pr-3 py-1.5 text-xs border border-slate-300 rounded-md w-60 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              className="pl-8 pr-3 py-1.5 text-xs bg-[rgba(0,0,0,0.3)] border border-[rgba(242,239,235,0.15)] rounded text-[#f2efeb] placeholder:text-[rgba(242,239,235,0.4)] w-60 focus:outline-none focus:ring-2 focus:ring-[#3b82f6]"
             />
           </div>
 
-          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+          <div className="flex items-center gap-1 p-1 bg-[rgba(0,0,0,0.2)] rounded border border-[rgba(242,239,235,0.1)]">
             {(['all', '준비중', '출장중', '완료'] as Array<'all' | TripStatus>).map((st) => (
               <button
                 key={st}
                 type="button"
                 onClick={() => setStatusFilter(st)}
-                className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                className={`px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap ${
                   statusFilter === st
-                    ? 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-[#3b82f6] text-white shadow-xs'
+                    : 'text-[rgba(242,239,235,0.6)] hover:text-[#f2efeb]'
                 }`}
               >
                 {st === 'all' ? '전체 상태' : st}
@@ -137,17 +136,17 @@ export function ProjectScheduleView({
             ))}
           </div>
 
-          <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 cursor-pointer select-none">
+          <label className="inline-flex items-center gap-1.5 text-xs font-medium text-[rgba(242,239,235,0.8)] cursor-pointer select-none">
             <input
               type="checkbox"
               checked={onlyInternal}
               onChange={(e) => setOnlyInternal(e.target.checked)}
-              className="rounded border-slate-300 text-blue-700 focus:ring-blue-600"
+              className="rounded bg-black/40 border-[rgba(242,239,235,0.3)] text-[#3b82f6] focus:ring-[#3b82f6]"
             />
             <span>선행기술팀(디에스시)만 보기</span>
           </label>
 
-          <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 cursor-pointer select-none">
+          <label className="inline-flex items-center gap-1.5 text-xs font-medium text-[rgba(242,239,235,0.8)] cursor-pointer select-none">
             <input
               type="checkbox"
               checked={hideCompletedRosters}
@@ -155,7 +154,7 @@ export function ProjectScheduleView({
                 setHideCompletedRosters(e.target.checked);
                 setManualRosterVisibility({});
               }}
-              className="rounded border-slate-300 text-blue-700 focus:ring-blue-600"
+              className="rounded bg-black/40 border-[rgba(242,239,235,0.3)] text-[#3b82f6] focus:ring-[#3b82f6]"
             />
             <span>출장완료 프로젝트 인원명단 숨김</span>
           </label>
@@ -164,26 +163,25 @@ export function ProjectScheduleView({
         <button
           type="button"
           onClick={onAddProject}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-md transition-colors whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#3b82f6] hover:bg-blue-600 rounded transition-colors whitespace-nowrap shrink-0 shadow-xs"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>새 프로젝트 추가</span>
         </button>
       </div>
 
-      {/* Empty state if no projects */}
       {groupedByYear.length === 0 ? (
-        <div className="bg-white border border-slate-200 rounded-lg p-12 text-center">
-          <div className="text-sm font-semibold text-slate-800">
+        <div className="bg-[rgba(255,255,255,0.02)] border border-[rgba(242,239,235,0.1)] rounded p-12 text-center">
+          <div className="text-sm font-semibold text-[#f2efeb]">
             등록된 프로젝트가 없습니다
           </div>
-          <p className="text-xs text-slate-500 mt-1">
+          <p className="text-xs text-[rgba(242,239,235,0.5)] mt-1">
             새 프로젝트를 생성하고 선행기술팀 및 협력업체 출장 인원을 추가하세요.
           </p>
           <button
             type="button"
             onClick={onAddProject}
-            className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-md"
+            className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#3b82f6] hover:bg-blue-600 rounded"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>첫 프로젝트 추가</span>
@@ -192,12 +190,11 @@ export function ProjectScheduleView({
       ) : (
         groupedByYear.map((group) => (
           <div key={group.year} className="space-y-4">
-            {/* Year divider banner */}
-            <div className="bg-slate-900 text-white px-4 py-2 rounded-lg flex items-center justify-between">
+            <div className="bg-[#18181b] border border-[rgba(242,239,235,0.1)] text-[#f2efeb] px-4 py-2.5 rounded flex items-center justify-between">
               <span className="font-mono-num text-sm font-bold tracking-wide">
                 {group.year}년 해외출장 프로젝트
               </span>
-              <span className="text-xs text-slate-300 font-mono-num">
+              <span className="text-xs text-[rgba(242,239,235,0.6)] font-mono-num">
                 {group.items.length}개 프로젝트
               </span>
             </div>
@@ -206,12 +203,10 @@ export function ProjectScheduleView({
               const allProjectRows = assignments.filter((a) => a.projectId === project.id);
               const rows = allProjectRows.filter((a) => filterAssignment(a, project));
 
-              // If search/filter is active and 0 rows match (unless no filter active, show empty project so user can add)
               const hasActiveFilter =
                 Boolean(searchQuery.trim()) || statusFilter !== 'all' || onlyInternal;
               if (hasActiveFilter && rows.length === 0) return null;
 
-              // Calculate subtotals (소계)
               let subPlannedHeadcount = 0;
               let subActualHeadcount = 0;
               let subPlannedDays = 0;
@@ -251,28 +246,28 @@ export function ProjectScheduleView({
                 <section
                   key={project.id}
                   id={`project-${project.id}`}
-                  className={`bg-white border rounded-lg overflow-hidden ${
-                    isFocused ? 'border-blue-600 ring-2 ring-blue-100' : 'border-slate-200'
+                  className={`bg-[rgba(255,255,255,0.02)] border rounded overflow-hidden ${
+                    isFocused ? 'border-[#3b82f6] ring-2 ring-blue-500/20' : 'border-[rgba(242,239,235,0.1)]'
                   }`}
                 >
                   {/* Project Header Bar */}
-                  <div className="px-4 py-3 bg-slate-800 text-white flex flex-wrap items-center justify-between gap-3">
+                  <div className="px-4 py-3 bg-[rgba(255,255,255,0.04)] border-b border-[rgba(242,239,235,0.1)] text-[#f2efeb] flex flex-wrap items-center justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-3 min-w-0">
-                      <div className="text-sm font-bold text-amber-300 whitespace-nowrap">
+                      <div className="text-sm font-bold text-[#f59e0b] whitespace-nowrap">
                         {project.vehicleModel} {project.stage}
                       </div>
-                      <span className="text-slate-400 text-xs">·</span>
-                      <div className="text-sm font-medium text-slate-100 whitespace-nowrap">
+                      <span className="text-[rgba(242,239,235,0.3)] text-xs">·</span>
+                      <div className="text-sm font-medium text-[#f2efeb] whitespace-nowrap">
                         {project.destination}
                       </div>
-                      <span className="text-slate-400 text-xs">·</span>
-                      <div className="text-xs text-slate-300 font-mono-num whitespace-nowrap">
+                      <span className="text-[rgba(242,239,235,0.3)] text-xs">·</span>
+                      <div className="text-xs text-[rgba(242,239,235,0.7)] font-mono-num whitespace-nowrap">
                         총 {rows.length}명 (준비 {subPreparing} / 출장중 {subActive} / 완료 {subCompleted})
                       </div>
                       {isProjectCompleted && (
                         <>
-                          <span className="text-slate-400 text-xs">·</span>
-                          <span className="text-xs font-semibold text-sky-300 whitespace-nowrap">
+                          <span className="text-[rgba(242,239,235,0.3)] text-xs">·</span>
+                          <span className="text-xs font-semibold text-[#10b981] whitespace-nowrap">
                             출장완료 (계획 {subPlannedDays}일 / 실적 {subActualDays}일)
                           </span>
                         </>
@@ -281,8 +276,8 @@ export function ProjectScheduleView({
 
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
                       {selectedRowInProject && !isRosterHidden && (
-                        <div className="inline-flex items-center gap-1 bg-slate-700/90 border border-slate-600 rounded-md px-2 py-1 mr-1">
-                          <span className="text-[11px] text-blue-200 font-medium mr-1 whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1 bg-black/40 border border-[rgba(242,239,235,0.15)] rounded px-2 py-1 mr-1">
+                          <span className="text-[11px] text-blue-300 font-medium mr-1 whitespace-nowrap">
                             선택: {selectedRowInProject.company} {selectedRowInProject.name}
                           </span>
                           <button
@@ -291,7 +286,7 @@ export function ProjectScheduleView({
                             onClick={() =>
                               onMoveAssignment(selectedRowInProject.id, 'up', visibleRowIds)
                             }
-                            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[11px] font-medium bg-blue-600 hover:bg-blue-500 disabled:bg-slate-600 disabled:text-slate-400 text-white rounded transition-colors whitespace-nowrap"
+                            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[11px] font-medium bg-[#3b82f6] hover:bg-blue-600 disabled:bg-white/10 disabled:text-[rgba(242,239,235,0.3)] text-white rounded transition-colors whitespace-nowrap"
                             title="선택한 행 위로 이동"
                           >
                             <ArrowUp className="w-3 h-3" />
@@ -303,7 +298,7 @@ export function ProjectScheduleView({
                             onClick={() =>
                               onMoveAssignment(selectedRowInProject.id, 'down', visibleRowIds)
                             }
-                            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[11px] font-medium bg-blue-600 hover:bg-blue-500 disabled:bg-slate-600 disabled:text-slate-400 text-white rounded transition-colors whitespace-nowrap"
+                            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[11px] font-medium bg-[#3b82f6] hover:bg-blue-600 disabled:bg-white/10 disabled:text-[rgba(242,239,235,0.3)] text-white rounded transition-colors whitespace-nowrap"
                             title="선택한 행 아래로 이동"
                           >
                             <ArrowDown className="w-3 h-3" />
@@ -314,7 +309,7 @@ export function ProjectScheduleView({
                       <button
                         type="button"
                         onClick={() => toggleProjectRoster(project.id, isRosterHidden)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium bg-slate-700 hover:bg-slate-600 text-slate-100 rounded-md transition-colors whitespace-nowrap"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium bg-[rgba(255,255,255,0.06)] hover:bg-[rgba(255,255,255,0.1)] text-[#f2efeb] border border-[rgba(242,239,235,0.15)] rounded transition-colors whitespace-nowrap"
                         title={isRosterHidden ? '인원명단 펼치기' : '인원명단 숨기기'}
                       >
                         {isRosterHidden ? (
@@ -332,7 +327,7 @@ export function ProjectScheduleView({
                       <button
                         type="button"
                         onClick={() => onOpenAddMember(project)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium bg-blue-600 hover:bg-blue-500 text-white rounded-md transition-colors whitespace-nowrap"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-white bg-[#3b82f6] hover:bg-blue-600 rounded transition-colors whitespace-nowrap shadow-xs"
                       >
                         <UserPlus className="w-3.5 h-3.5" />
                         <span>인원 추가</span>
@@ -340,7 +335,7 @@ export function ProjectScheduleView({
                       <button
                         type="button"
                         onClick={() => onEditProject(project)}
-                        className="p-1.5 text-slate-300 hover:text-white hover:bg-slate-700 rounded-md transition-colors"
+                        className="p-1.5 text-[rgba(242,239,235,0.7)] hover:text-white hover:bg-[rgba(255,255,255,0.1)] rounded transition-colors"
                         title="프로젝트 정보 수정"
                         aria-label="프로젝트 정보 수정"
                       >
@@ -349,7 +344,7 @@ export function ProjectScheduleView({
                       <button
                         type="button"
                         onClick={() => onDeleteProject(project.id)}
-                        className="p-1.5 text-slate-300 hover:text-rose-300 hover:bg-slate-700 rounded-md transition-colors"
+                        className="p-1.5 text-[rgba(242,239,235,0.7)] hover:text-rose-400 hover:bg-[rgba(255,255,255,0.1)] rounded transition-colors"
                         title="프로젝트 삭제"
                         aria-label="프로젝트 삭제"
                       >
@@ -363,28 +358,28 @@ export function ProjectScheduleView({
                     <div className="overflow-x-auto schedule-scroll">
                     <table className="w-full text-left border-collapse text-xs">
                       <thead>
-                        <tr className="bg-slate-100 border-b border-slate-200 text-slate-700 font-semibold">
-                          <th className="py-2 px-2 text-center whitespace-nowrap w-12">순번</th>
-                          <th className="py-2 px-3 whitespace-nowrap">소속 / 업체</th>
-                          <th className="py-2 px-3 whitespace-nowrap">성명</th>
-                          <th className="py-2 px-3 whitespace-nowrap min-w-[170px]">담당업무</th>
-                          <th className="py-2 px-2 text-center whitespace-nowrap">인원(계획/실적)</th>
-                          <th className="py-2 px-3 whitespace-nowrap">출장기간 (계획)</th>
-                          <th className="py-2 px-2 text-right whitespace-nowrap">계획일</th>
-                          <th className="py-2 px-3 whitespace-nowrap">출장기간 (실적)</th>
-                          <th className="py-2 px-2 text-right whitespace-nowrap">실적일</th>
-                          <th className="py-2 px-3 text-center whitespace-nowrap">상태</th>
-                          <th className="py-2 px-3 text-right whitespace-nowrap">비용 합계</th>
-                          <th className="py-2 px-3 whitespace-nowrap">지그 / 설비</th>
-                          <th className="py-2 px-3 whitespace-nowrap min-w-[100px]">비고</th>
-                          <th className="py-2 px-3 text-right whitespace-nowrap">관리</th>
+                        <tr className="bg-[rgba(255,255,255,0.03)] border-b border-[rgba(242,239,235,0.1)] font-mono-num text-[11px] uppercase tracking-wider text-[rgba(242,239,235,0.6)]">
+                          <th className="py-2.5 px-2 text-center whitespace-nowrap w-12">순번</th>
+                          <th className="py-2.5 px-3 whitespace-nowrap">소속 / 업체</th>
+                          <th className="py-2.5 px-3 whitespace-nowrap">성명</th>
+                          <th className="py-2.5 px-3 whitespace-nowrap min-w-[170px]">담당업무</th>
+                          <th className="py-2.5 px-2 text-center whitespace-nowrap">인원(계획/실적)</th>
+                          <th className="py-2.5 px-3 whitespace-nowrap">출장기간 (계획)</th>
+                          <th className="py-2.5 px-2 text-right whitespace-nowrap">계획일</th>
+                          <th className="py-2.5 px-3 whitespace-nowrap">출장기간 (실적)</th>
+                          <th className="py-2.5 px-2 text-right whitespace-nowrap">실적일</th>
+                          <th className="py-2.5 px-3 text-center whitespace-nowrap">상태</th>
+                          <th className="py-2.5 px-3 text-right whitespace-nowrap">비용 합계</th>
+                          <th className="py-2.5 px-3 whitespace-nowrap">지그 / 설비</th>
+                          <th className="py-2.5 px-3 whitespace-nowrap min-w-[100px]">비고</th>
+                          <th className="py-2.5 px-3 text-right whitespace-nowrap">관리</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100">
+                      <tbody className="divide-y divide-[rgba(242,239,235,0.05)]">
                         {rows.length === 0 ? (
                           <tr>
-                            <td colSpan={14} className="py-8 text-center text-slate-500">
-                              배정된 인원이 없습니다. 우측 상단 <span className="font-semibold text-blue-700">인원 추가</span> 버튼을 눌러 팀원 또는 협력업체를 추가하세요.
+                            <td colSpan={14} className="py-8 text-center text-[rgba(242,239,235,0.4)]">
+                              배정된 인원이 없습니다. 우측 상단 <span className="font-semibold text-[#3b82f6]">인원 추가</span> 버튼을 눌러 팀원 또는 협력업체를 추가하세요.
                             </td>
                           </tr>
                         ) : (
@@ -425,21 +420,21 @@ export function ProjectScheduleView({
                                 title="클릭하여 행 선택 (위·아래 위치 이동 가능)"
                                 className={`cursor-pointer transition-colors ${
                                   isSelected
-                                    ? 'bg-blue-100/75 ring-1 ring-inset ring-blue-500'
+                                    ? 'bg-[#3b82f6]/20 ring-1 ring-inset ring-[#3b82f6]'
                                     : row.personType === 'internal'
-                                      ? 'bg-slate-50/40 hover:bg-blue-50/40'
-                                      : 'bg-white hover:bg-blue-50/40'
+                                      ? 'bg-[rgba(255,255,255,0.01)] hover:bg-[rgba(255,255,255,0.03)]'
+                                      : 'bg-transparent hover:bg-[rgba(255,255,255,0.03)]'
                                 }`}
                               >
-                                <td className="py-2.5 px-2 text-center font-mono-num text-slate-500 whitespace-nowrap">
+                                <td className="py-2.5 px-2 text-center font-mono-num text-[rgba(242,239,235,0.5)] whitespace-nowrap">
                                   {index + 1}
                                 </td>
                                 <td className="py-2.5 px-3 whitespace-nowrap">
                                   <span
                                     className={
                                       row.personType === 'internal'
-                                        ? 'font-bold text-slate-900'
-                                        : 'font-medium text-slate-700'
+                                        ? 'font-bold text-[#f2efeb]'
+                                        : 'font-medium text-[rgba(242,239,235,0.8)]'
                                     }
                                   >
                                     {row.company}
@@ -449,20 +444,20 @@ export function ProjectScheduleView({
                                   <span
                                     className={
                                       row.name === '미정'
-                                        ? 'text-slate-400 font-medium'
-                                        : 'font-semibold text-slate-900'
+                                        ? 'text-[rgba(242,239,235,0.4)] font-medium'
+                                        : 'font-semibold text-[#f2efeb]'
                                     }
                                   >
                                     {row.name}
                                   </span>
                                 </td>
-                                <td className="py-2.5 px-3 text-slate-700">{row.task || '-'}</td>
+                                <td className="py-2.5 px-3 text-[rgba(242,239,235,0.8)]">{row.task || '-'}</td>
                                 <td className="py-2.5 px-2 text-center font-mono-num whitespace-nowrap">
-                                  <span className="text-slate-900 font-medium">
+                                  <span className="text-[#f2efeb] font-medium">
                                     {row.plannedHeadcount}
                                   </span>
-                                  <span className="text-slate-400 mx-1">/</span>
-                                  <span className="text-blue-700 font-medium">
+                                  <span className="text-[rgba(242,239,235,0.4)] mx-1">/</span>
+                                  <span className="text-[#3b82f6] font-medium">
                                     {row.actualHeadcount || '-'}
                                   </span>
                                 </td>
@@ -470,7 +465,7 @@ export function ProjectScheduleView({
                                   <button
                                     type="button"
                                     onClick={() => onEditAssignment(row)}
-                                    className="text-left text-slate-800 hover:text-blue-700 hover:underline"
+                                    className="text-left text-[rgba(242,239,235,0.9)] hover:text-[#3b82f6] hover:underline"
                                     title="클릭하여 계획일정 수정"
                                   >
                                     {formatDateRangeCompact(
@@ -479,14 +474,14 @@ export function ProjectScheduleView({
                                     )}
                                   </button>
                                 </td>
-                                <td className="py-2.5 px-2 text-right font-mono-num font-semibold text-slate-900 whitespace-nowrap">
+                                <td className="py-2.5 px-2 text-right font-mono-num font-semibold text-[#f2efeb] whitespace-nowrap">
                                   {pDays > 0 ? pDays : 0}
                                 </td>
                                 <td className="py-2.5 px-3 font-mono-num whitespace-nowrap">
                                   <button
                                     type="button"
                                     onClick={() => onEditAssignment(row)}
-                                    className="text-left text-slate-700 hover:text-blue-700 hover:underline"
+                                    className="text-left text-[rgba(242,239,235,0.9)] hover:text-[#3b82f6] hover:underline"
                                     title="클릭하여 실적일정 입력"
                                   >
                                     {formatDateRangeCompact(
@@ -495,7 +490,7 @@ export function ProjectScheduleView({
                                     )}
                                   </button>
                                 </td>
-                                <td className="py-2.5 px-2 text-right font-mono-num font-semibold text-blue-700 whitespace-nowrap">
+                                <td className="py-2.5 px-2 text-right font-mono-num font-semibold text-[#3b82f6] whitespace-nowrap">
                                   {aDays > 0 ? aDays : 0}
                                 </td>
                                 <td className="py-2.5 px-3 text-center whitespace-nowrap">
@@ -510,13 +505,13 @@ export function ProjectScheduleView({
                                     <StatusCell status={row.status} compact />
                                   </button>
                                 </td>
-                                <td className="py-2.5 px-3 text-right font-mono-num text-slate-700 whitespace-nowrap">
+                                <td className="py-2.5 px-3 text-right font-mono-num text-[rgba(242,239,235,0.8)] whitespace-nowrap">
                                   {totalCost > 0 ? `${formatCurrencyKRW(totalCost)}원` : '-'}
                                 </td>
-                                <td className="py-2.5 px-3 text-slate-600 whitespace-nowrap">
+                                <td className="py-2.5 px-3 text-[rgba(242,239,235,0.7)] whitespace-nowrap">
                                   {equipList.length > 0 ? equipList.join(', ') : '-'}
                                 </td>
-                                <td className="py-2.5 px-3 text-slate-600 max-w-[160px] truncate" title={row.note}>
+                                <td className="py-2.5 px-3 text-[rgba(242,239,235,0.7)] max-w-[160px] truncate" title={row.note}>
                                   {row.note || '-'}
                                 </td>
                                 <td className="py-2.5 px-3 text-right whitespace-nowrap">
@@ -530,8 +525,8 @@ export function ProjectScheduleView({
                                       }}
                                       className={`p-1.5 rounded transition-colors ${
                                         isSelected
-                                          ? 'text-blue-700 bg-blue-100 hover:bg-blue-200 disabled:text-slate-300 disabled:bg-transparent'
-                                          : 'text-slate-400 hover:text-blue-700 hover:bg-blue-50 disabled:text-slate-200 disabled:hover:bg-transparent'
+                                          ? 'text-[#3b82f6] bg-[rgba(59,130,246,0.15)] hover:bg-[rgba(59,130,246,0.25)] disabled:text-[rgba(242,239,235,0.2)] disabled:bg-transparent'
+                                          : 'text-[rgba(242,239,235,0.5)] hover:text-[#3b82f6] hover:bg-[rgba(59,130,246,0.1)] disabled:text-[rgba(242,239,235,0.2)] disabled:hover:bg-transparent'
                                       }`}
                                       title="위로 이동"
                                       aria-label="위로 이동"
@@ -547,8 +542,8 @@ export function ProjectScheduleView({
                                       }}
                                       className={`p-1.5 rounded transition-colors ${
                                         isSelected
-                                          ? 'text-blue-700 bg-blue-100 hover:bg-blue-200 disabled:text-slate-300 disabled:bg-transparent'
-                                          : 'text-slate-400 hover:text-blue-700 hover:bg-blue-50 disabled:text-slate-200 disabled:hover:bg-transparent'
+                                          ? 'text-[#3b82f6] bg-[rgba(59,130,246,0.15)] hover:bg-[rgba(59,130,246,0.25)] disabled:text-[rgba(242,239,235,0.2)] disabled:bg-transparent'
+                                          : 'text-[rgba(242,239,235,0.5)] hover:text-[#3b82f6] hover:bg-[rgba(59,130,246,0.1)] disabled:text-[rgba(242,239,235,0.2)] disabled:hover:bg-transparent'
                                       }`}
                                       title="아래로 이동"
                                       aria-label="아래로 이동"
@@ -558,7 +553,7 @@ export function ProjectScheduleView({
                                     <button
                                       type="button"
                                       onClick={() => onEditAssignment(row)}
-                                      className="p-1.5 text-slate-500 hover:text-blue-700 hover:bg-blue-50 rounded"
+                                      className="p-1.5 text-[rgba(242,239,235,0.6)] hover:text-[#3b82f6] hover:bg-[rgba(59,130,246,0.1)] rounded"
                                       title="계획·실적 일정 및 상세 편집"
                                       aria-label="일정 편집"
                                     >
@@ -567,7 +562,7 @@ export function ProjectScheduleView({
                                     <button
                                       type="button"
                                       onClick={() => onCopyAssignment(row)}
-                                      className="p-1.5 text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 rounded"
+                                      className="p-1.5 text-[rgba(242,239,235,0.6)] hover:text-[#10b981] hover:bg-[rgba(16,185,129,0.1)] rounded"
                                       title="이 행 내용 복사하여 추가"
                                       aria-label="행 복사"
                                     >
@@ -576,7 +571,7 @@ export function ProjectScheduleView({
                                     <button
                                       type="button"
                                       onClick={() => onDeleteAssignment(row.id)}
-                                      className="p-1.5 text-slate-400 hover:text-rose-700 hover:bg-rose-50 rounded"
+                                      className="p-1.5 text-[rgba(242,239,235,0.4)] hover:text-rose-400 hover:bg-rose-500/10 rounded"
                                       title="삭제"
                                       aria-label="행 삭제"
                                     >
@@ -591,19 +586,19 @@ export function ProjectScheduleView({
                       </tbody>
                       {rows.length > 0 && (
                         <tfoot>
-                          <tr className="bg-slate-100/90 border-t-2 border-slate-300 font-semibold text-slate-900">
+                          <tr className="bg-[rgba(255,255,255,0.04)] border-t border-[rgba(242,239,235,0.15)] font-semibold text-[#f2efeb]">
                             <td colSpan={4} className="py-2.5 px-3 text-center tracking-wide">
                               소계 ({rows.length}명)
                             </td>
                             <td className="py-2.5 px-2 text-center font-mono-num whitespace-nowrap">
                               {subPlannedHeadcount} / {subActualHeadcount || '-'}
                             </td>
-                            <td className="py-2.5 px-3 text-slate-500">계획 합계</td>
+                            <td className="py-2.5 px-3 text-[rgba(242,239,235,0.5)]">계획 합계</td>
                             <td className="py-2.5 px-2 text-right font-mono-num">
                               {subPlannedDays}
                             </td>
-                            <td className="py-2.5 px-3 text-slate-500">실적 합계</td>
-                            <td className="py-2.5 px-2 text-right font-mono-num text-blue-700">
+                            <td className="py-2.5 px-3 text-[rgba(242,239,235,0.5)]">실적 합계</td>
+                            <td className="py-2.5 px-2 text-right font-mono-num text-[#3b82f6]">
                               {subActualDays}
                             </td>
                             <td className="py-2.5 px-3 text-center font-mono-num text-[11px] whitespace-nowrap">
@@ -616,10 +611,10 @@ export function ProjectScheduleView({
                               <span
                                 className={
                                   subDiff > 0
-                                    ? 'text-rose-700'
+                                    ? 'text-rose-400'
                                     : subDiff < 0
-                                      ? 'text-sky-700'
-                                      : 'text-slate-600'
+                                      ? 'text-sky-400'
+                                      : 'text-[rgba(242,239,235,0.6)]'
                                 }
                               >
                                 {subDiff > 0 ? `+${subDiff}` : subDiff}일 (계획대비 출장일 증감)

@@ -321,6 +321,42 @@ async function startServer() {
     }
   });
 
+  app.get('/api/backup/download', requireAuth, (_req, res) => {
+    try {
+      const data = loadDatabaseFromSqlite();
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="dsc-trips-backup-${new Date().toISOString().slice(0, 10)}.json"`
+      );
+      res.json(data);
+    } catch (error) {
+      console.error('Backup download error:', error);
+      res.status(500).json({ error: '백업 파일을 생성하지 못했습니다.' });
+    }
+  });
+
+  app.post('/api/backup/upload', requireAuth, (req, res) => {
+    const payload = req.body as AppDatabase;
+    if (
+      !payload ||
+      !Array.isArray(payload.teamMembers) ||
+      !Array.isArray(payload.vendors) ||
+      !Array.isArray(payload.projects) ||
+      !Array.isArray(payload.assignments)
+    ) {
+      res.status(400).json({ error: '올바른 백업 JSON 파일 형식이 아닙니다.' });
+      return;
+    }
+    try {
+      const saved = saveDatabaseToSqlite(payload);
+      res.json(saved);
+    } catch (error) {
+      console.error('Backup upload save error:', error);
+      res.status(500).json({ error: '백업 데이터를 데이터베이스에 반영하지 못했습니다.' });
+    }
+  });
+
   const isProd = process.env.NODE_ENV === 'production';
 
   if (!isProd) {

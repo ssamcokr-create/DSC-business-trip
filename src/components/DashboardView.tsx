@@ -130,7 +130,6 @@ export function DashboardView({
             ? '완료'
             : '대기';
 
-      // Primary focus trip: active first, then preparing, then latest completed
       const primaryTrip =
         memberTrips.find((t) => t.status === '출장중') ||
         memberTrips.find((t) => t.status === '준비중') ||
@@ -260,7 +259,6 @@ export function DashboardView({
     return Array.from(map.values()).sort((a, b) => b.totalPeople - a.totalPeople);
   }, [filteredAssignments, projectMap]);
 
-  // Continuous multi-year timeline window (2026.01 ~ 2027.12, auto-expanding to cover any trip dates)
   const MONTH_WIDTH_PX = 165;
 
   const timelineWindow = useMemo(() => {
@@ -317,7 +315,6 @@ export function DashboardView({
   };
 
   useEffect(() => {
-    // Initially center near Oct 2026 so active trips are immediately visible
     scrollToYearMonth(2026, 9, false);
   }, [timelineWindow.months.length]);
 
@@ -359,7 +356,6 @@ export function DashboardView({
     if (!dragStateRef.current.isDown) return;
     dragStateRef.current.isDown = false;
     setIsDraggingTimeline(false);
-    // Reset moved flag after click event cycle completes
     setTimeout(() => {
       dragStateRef.current.moved = false;
     }, 0);
@@ -398,116 +394,116 @@ export function DashboardView({
     <div className="space-y-6">
       {/* Top 6-column KPI strip */}
       <section aria-label="핵심 요약 지표" className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
-        <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <div className="text-xs font-medium text-slate-500">출장 인원 (계획 / 실적)</div>
+        <div className="bg-[rgba(255,255,255,0.02)] border border-[rgba(242,239,235,0.1)] rounded p-4">
+          <div className="text-[11px] uppercase tracking-wider text-[rgba(242,239,235,0.5)]">출장 인원 (계획/실적)</div>
           <div className="mt-2 flex items-baseline gap-1.5 font-mono-num">
-            <span className="text-2xl font-bold text-slate-900">{kpi.plannedHeadcount}</span>
-            <span className="text-sm text-slate-400">/</span>
-            <span className="text-lg font-semibold text-blue-700">{kpi.actualHeadcount}</span>
-            <span className="text-xs text-slate-500 ml-0.5">명</span>
+            <span className="text-2xl font-bold text-[#f2efeb]">{kpi.plannedHeadcount}</span>
+            <span className="text-sm text-[rgba(242,239,235,0.4)]">/</span>
+            <span className="text-lg font-semibold text-[#3b82f6]">{kpi.actualHeadcount}</span>
+            <span className="text-xs text-[rgba(242,239,235,0.5)] ml-0.5">명</span>
           </div>
-          <div className="mt-1 text-[11px] text-slate-500 font-mono-num">
+          <div className="mt-1 text-[11px] text-[rgba(242,239,235,0.5)] font-mono-num">
             총 배정 행 {kpi.totalRows}건
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <div className="text-xs font-medium text-slate-500">총 출장일수 (계획)</div>
+        <div className="bg-[rgba(255,255,255,0.02)] border border-[rgba(242,239,235,0.1)] rounded p-4">
+          <div className="text-[11px] uppercase tracking-wider text-[rgba(242,239,235,0.5)]">총 출장일수 (계획)</div>
           <div className="mt-2 flex items-baseline gap-1 font-mono-num">
-            <span className="text-2xl font-bold text-slate-900">
+            <span className="text-2xl font-bold text-[#f2efeb]">
               {kpi.plannedDays.toLocaleString()}
             </span>
-            <span className="text-xs text-slate-500">일</span>
+            <span className="text-xs text-[rgba(242,239,235,0.5)]">일</span>
           </div>
-          <div className="mt-1 text-[11px] text-slate-500 font-mono-num">
+          <div className="mt-1 text-[11px] text-[rgba(242,239,235,0.5)] font-mono-num">
             선행기술팀 {kpi.internalPlannedDays.toLocaleString()}일
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <div className="text-xs font-medium text-slate-500">총 출장일수 (실적)</div>
+        <div className="bg-[rgba(255,255,255,0.02)] border border-[rgba(242,239,235,0.1)] rounded p-4">
+          <div className="text-[11px] uppercase tracking-wider text-[rgba(242,239,235,0.5)]">총 출장일수 (실적)</div>
           <div className="mt-2 flex items-baseline gap-1 font-mono-num">
-            <span className="text-2xl font-bold text-slate-900">
+            <span className="text-2xl font-bold text-[#f2efeb]">
               {kpi.actualDays.toLocaleString()}
             </span>
-            <span className="text-xs text-slate-500">일</span>
+            <span className="text-xs text-[rgba(242,239,235,0.5)]">일</span>
           </div>
-          <div className="mt-1 text-[11px] font-mono-num text-slate-500">
+          <div className="mt-1 text-[11px] font-mono-num text-[rgba(242,239,235,0.5)]">
             계획대비{' '}
-            <span className={kpi.diffDays >= 0 ? 'text-slate-700' : 'text-sky-700'}>
+            <span className={kpi.diffDays >= 0 ? 'text-[#f2efeb]' : 'text-blue-400'}>
               {kpi.diffDays > 0 ? `+${kpi.diffDays}` : kpi.diffDays}일
             </span>
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <div className="text-xs font-medium text-slate-500">출장중 (진행)</div>
+        <div className="bg-[rgba(255,255,255,0.02)] border border-[rgba(242,239,235,0.1)] rounded p-4">
+          <div className="text-[11px] uppercase tracking-wider text-[rgba(242,239,235,0.5)]">출장중 (진행)</div>
           <div className="mt-2 flex items-baseline gap-1 font-mono-num">
-            <span className="text-2xl font-bold text-emerald-700">{kpi.activeCount}</span>
-            <span className="text-xs text-slate-500">명</span>
+            <span className="text-2xl font-bold text-[#10b981]">{kpi.activeCount}</span>
+            <span className="text-xs text-[rgba(242,239,235,0.5)]">명</span>
           </div>
-          <div className="mt-1 text-[11px] text-slate-500">
+          <div className="mt-1 text-[11px] text-[rgba(242,239,235,0.5)]">
             선행기술팀 {memberSummaries.filter((m) => m.currentStatus === '출장중').length}명 파견중
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <div className="text-xs font-medium text-slate-500">준비중 (예정)</div>
+        <div className="bg-[rgba(255,255,255,0.02)] border border-[rgba(242,239,235,0.1)] rounded p-4">
+          <div className="text-[11px] uppercase tracking-wider text-[rgba(242,239,235,0.5)]">준비중 (예정)</div>
           <div className="mt-2 flex items-baseline gap-1 font-mono-num">
-            <span className="text-2xl font-bold text-amber-600">{kpi.preparingCount}</span>
-            <span className="text-xs text-slate-500">명</span>
+            <span className="text-2xl font-bold text-[#f59e0b]">{kpi.preparingCount}</span>
+            <span className="text-xs text-[rgba(242,239,235,0.5)]">명</span>
           </div>
-          <div className="mt-1 text-[11px] text-slate-500">
+          <div className="mt-1 text-[11px] text-[rgba(242,239,235,0.5)]">
             선행기술팀 {memberSummaries.filter((m) => m.currentStatus === '준비중').length}명 예정
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <div className="text-xs font-medium text-slate-500">완료 (복귀)</div>
+        <div className="bg-[rgba(255,255,255,0.02)] border border-[rgba(242,239,235,0.1)] rounded p-4">
+          <div className="text-[11px] uppercase tracking-wider text-[rgba(242,239,235,0.5)]">완료 (복귀)</div>
           <div className="mt-2 flex items-baseline gap-1 font-mono-num">
-            <span className="text-2xl font-bold text-sky-600">{kpi.completedCount}</span>
-            <span className="text-xs text-slate-500">명</span>
+            <span className="text-2xl font-bold text-[#3b82f6]">{kpi.completedCount}</span>
+            <span className="text-xs text-[rgba(242,239,235,0.5)]">명</span>
           </div>
-          <div className="mt-1 text-[11px] text-slate-500">
+          <div className="mt-1 text-[11px] text-[rgba(242,239,235,0.5)]">
             실적 정산 및 복귀 완료
           </div>
         </div>
       </section>
 
       {/* Main Team Member Overseas Trip Status Table */}
-      <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-4">
+      <section className="bg-[rgba(255,255,255,0.02)] border border-[rgba(242,239,235,0.1)] rounded overflow-hidden">
+        <div className="px-5 py-4 border-b border-[rgba(242,239,235,0.1)] flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="text-base font-bold text-slate-900">
+            <h2 className="text-sm font-bold text-[#f2efeb]">
               선행기술팀 인원 전체 해외출장 현황
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-[rgba(242,239,235,0.5)] mt-0.5">
               소속 인원별 현재 출장 상태, 배정 프로젝트, 계획·실적 출장일수를 한눈에 확인하고 일정을 수정할 수 있습니다.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
             <div className="relative">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-3.5 h-3.5 text-[rgba(242,239,235,0.4)] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="이름, 업무, 출장지 검색"
-                className="pl-8 pr-3 py-1.5 text-xs border border-slate-300 rounded-md w-48 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className="pl-8 pr-3 py-1.5 text-xs bg-[rgba(0,0,0,0.3)] border border-[rgba(242,239,235,0.15)] rounded text-[#f2efeb] placeholder:text-[rgba(242,239,235,0.4)] w-48 focus:outline-none focus:ring-2 focus:ring-[#3b82f6]"
               />
             </div>
 
-            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+            <div className="flex items-center gap-1 p-1 bg-[rgba(0,0,0,0.2)] rounded border border-[rgba(242,239,235,0.1)]">
               {(['all', '출장중', '준비중', '완료', '대기'] as MemberFilterStatus[]).map((st) => (
                 <button
                   key={st}
                   type="button"
                   onClick={() => setMemberFilter(st)}
-                  className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                  className={`px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap ${
                     memberFilter === st
-                      ? 'bg-white text-slate-900 shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-[#3b82f6] text-white shadow-xs'
+                      : 'text-[rgba(242,239,235,0.6)] hover:text-[#f2efeb]'
                   }`}
                 >
                   {st === 'all' ? '전체' : st}
@@ -520,21 +516,21 @@ export function DashboardView({
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-600">
-                <th className="py-2.5 px-4 whitespace-nowrap">성명 / 직급</th>
-                <th className="py-2.5 px-4 whitespace-nowrap">주 담당업무</th>
-                <th className="py-2.5 px-4 whitespace-nowrap">현재 상태</th>
-                <th className="py-2.5 px-4 whitespace-nowrap">배정 프로젝트 및 출장지</th>
-                <th className="py-2.5 px-4 whitespace-nowrap">계획일정</th>
-                <th className="py-2.5 px-4 whitespace-nowrap">실적일정</th>
-                <th className="py-2.5 px-4 text-right whitespace-nowrap">계획 / 실적 일수</th>
-                <th className="py-2.5 px-4 text-right whitespace-nowrap">관리</th>
+              <tr className="bg-[rgba(255,255,255,0.03)] border-b border-[rgba(242,239,235,0.1)] font-mono-num text-[11px] uppercase tracking-wider text-[rgba(242,239,235,0.6)]">
+                <th className="py-3 px-4 whitespace-nowrap">성명 / 직급</th>
+                <th className="py-3 px-4 whitespace-nowrap">주 담당업무</th>
+                <th className="py-3 px-4 whitespace-nowrap">현재 상태</th>
+                <th className="py-3 px-4 whitespace-nowrap">배정 프로젝트 및 출장지</th>
+                <th className="py-3 px-4 whitespace-nowrap">계획일정</th>
+                <th className="py-3 px-4 whitespace-nowrap">실적일정</th>
+                <th className="py-3 px-4 text-right whitespace-nowrap">계획 / 실적 일수</th>
+                <th className="py-3 px-4 text-right whitespace-nowrap">관리</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 text-sm">
+            <tbody className="divide-y divide-[rgba(242,239,235,0.05)] text-sm">
               {filteredMemberTripRows.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-10 text-center text-xs text-slate-500">
+                  <td colSpan={8} className="py-10 text-center text-xs text-[rgba(242,239,235,0.4)]">
                     조건에 해당하는 선행기술팀 출장 일정이 없습니다.
                   </td>
                 </tr>
@@ -550,30 +546,30 @@ export function DashboardView({
                     return (
                       <tr
                         key={rowKey}
-                        className={`hover:bg-slate-50/80 transition-colors ${
-                          !isSameMemberAsPrev && rowIdx > 0 ? 'border-t border-slate-200' : ''
+                        className={`hover:bg-[rgba(255,255,255,0.02)] transition-colors ${
+                          !isSameMemberAsPrev && rowIdx > 0 ? 'border-t border-[rgba(242,239,235,0.1)]' : ''
                         }`}
                       >
                         <td className="py-3 px-4 whitespace-nowrap">
                           <div
                             className={
                               isSameMemberAsPrev
-                                ? 'font-medium text-slate-500'
-                                : 'font-semibold text-slate-900'
+                                ? 'font-medium text-[rgba(242,239,235,0.5)]'
+                                : 'font-semibold text-[#f2efeb]'
                             }
                           >
                             {member.name}
                           </div>
                           {(!isSameMemberAsPrev || isFirstForMember) && (
-                            <div className="text-xs text-slate-500">{member.position}</div>
+                            <div className="text-xs text-[rgba(242,239,235,0.5)]">{member.position}</div>
                           )}
                         </td>
-                        <td className="py-3 px-4 text-xs text-slate-700 whitespace-nowrap">
+                        <td className="py-3 px-4 text-xs text-[rgba(242,239,235,0.8)] whitespace-nowrap">
                           {trip?.task || member.defaultTask || '-'}
                         </td>
                         <td className="py-3 px-4 whitespace-nowrap">
                           {status === '대기' ? (
-                            <span className="inline-flex items-center px-2.5 py-1 text-xs font-medium rounded-md bg-slate-100 text-slate-600 border border-slate-200">
+                            <span className="inline-flex items-center px-2 py-0.5 text-xs font-medium rounded bg-[rgba(255,255,255,0.05)] text-[rgba(242,239,235,0.6)] border border-[rgba(242,239,235,0.1)]">
                               일정없음
                             </span>
                           ) : (
@@ -582,41 +578,41 @@ export function DashboardView({
                         </td>
                         <td className="py-3 px-4 whitespace-nowrap">
                           {!project ? (
-                            <span className="text-xs text-slate-400">배정된 해외출장 없음</span>
+                            <span className="text-xs text-[rgba(242,239,235,0.4)]">배정된 해외출장 없음</span>
                           ) : (
                             <div className="flex items-center gap-1.5 text-xs">
                               <button
                                 type="button"
                                 onClick={() => onNavigateToProjects(project.id)}
-                                className="font-medium text-slate-900 hover:text-blue-700 hover:underline whitespace-nowrap"
+                                className="font-medium text-[#f2efeb] hover:text-[#3b82f6] hover:underline whitespace-nowrap"
                               >
                                 {project.vehicleModel} {project.stage}
                               </button>
-                              <span className="text-slate-400">·</span>
-                              <span className="text-slate-600 whitespace-nowrap">
+                              <span className="text-[rgba(242,239,235,0.3)]">·</span>
+                              <span className="text-[rgba(242,239,235,0.7)] whitespace-nowrap">
                                 {project.destination}
                               </span>
                             </div>
                           )}
                         </td>
-                        <td className="py-3 px-4 font-mono-num text-xs text-slate-700 whitespace-nowrap">
+                        <td className="py-3 px-4 font-mono-num text-xs text-[rgba(242,239,235,0.8)] whitespace-nowrap">
                           {trip
                             ? formatDateRangeCompact(trip.plannedStartDate, trip.plannedEndDate)
                             : '-'}
                         </td>
-                        <td className="py-3 px-4 font-mono-num text-xs text-slate-700 whitespace-nowrap">
+                        <td className="py-3 px-4 font-mono-num text-xs text-[rgba(242,239,235,0.8)] whitespace-nowrap">
                           {trip
                             ? formatDateRangeCompact(trip.actualStartDate, trip.actualEndDate)
                             : '-'}
                         </td>
                         <td className="py-3 px-4 text-right font-mono-num whitespace-nowrap">
-                          <div className="text-xs font-semibold text-slate-900">
-                            {plannedDays}일 <span className="text-slate-400 font-normal">/</span>{' '}
-                            <span className="text-blue-700">{actualDays}일</span>
+                          <div className="text-xs font-semibold text-[#f2efeb]">
+                            {plannedDays}일 <span className="text-[rgba(242,239,235,0.4)] font-normal">/</span>{' '}
+                            <span className="text-[#3b82f6]">{actualDays}일</span>
                           </div>
-                          <div className="mt-1 w-24 ml-auto h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                          <div className="mt-1 w-24 ml-auto h-1.5 bg-[rgba(255,255,255,0.06)] rounded-full overflow-hidden">
                             <div
-                              className="h-full bg-blue-600 rounded-full"
+                              className="h-full bg-[#3b82f6] rounded-full"
                               style={{
                                 width:
                                   plannedDays > 0
@@ -631,7 +627,7 @@ export function DashboardView({
                             <button
                               type="button"
                               onClick={() => onEditAssignment(trip)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-50 rounded-md transition-colors whitespace-nowrap"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#3b82f6] hover:bg-[rgba(59,130,246,0.1)] rounded transition-colors whitespace-nowrap"
                             >
                               <span>일정 입력</span>
                               <ArrowUpRight className="w-3.5 h-3.5" />
@@ -640,7 +636,7 @@ export function DashboardView({
                             <button
                               type="button"
                               onClick={() => onNavigateToProjects()}
-                              className="text-xs text-slate-500 hover:text-slate-800 whitespace-nowrap"
+                              className="text-xs text-[rgba(242,239,235,0.5)] hover:text-[#f2efeb] whitespace-nowrap"
                             >
                               프로젝트 배정
                             </button>
@@ -659,23 +655,23 @@ export function DashboardView({
       {/* Bottom 2-column grid: Timeline Gantt & Destination/Project Summary */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
         {/* Gantt Timeline */}
-        <section className="xl:col-span-2 bg-white border border-slate-200 rounded-lg overflow-hidden">
-          <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <section className="xl:col-span-2 bg-[rgba(255,255,255,0.02)] border border-[rgba(242,239,235,0.1)] rounded overflow-hidden">
+          <div className="px-5 py-4 border-b border-[rgba(242,239,235,0.1)] flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <Calendar className="w-4 h-4 text-blue-700" />
+              <h3 className="text-sm font-bold text-[#f2efeb] flex items-center gap-2">
+                <Calendar className="w-4 h-4 text-[#3b82f6]" />
                 <span>선행기술팀 해외출장 월별 타임라인</span>
               </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-[rgba(242,239,235,0.5)] mt-0.5">
                 화면을 좌우로 드래그하거나 이동 버튼을 눌러 과거·현재·미래 일정을 확인합니다.
               </p>
             </div>
             <div className="flex items-center gap-1.5">
-              <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+              <div className="flex items-center gap-1 p-1 bg-[rgba(0,0,0,0.2)] rounded border border-[rgba(242,239,235,0.1)]">
                 <button
                   type="button"
                   onClick={() => handlePanByMonths(-3)}
-                  className="inline-flex items-center gap-0.5 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-white hover:text-slate-900 rounded-md transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-0.5 px-2 py-1 text-xs font-medium text-[rgba(242,239,235,0.8)] hover:bg-[rgba(255,255,255,0.05)] hover:text-white rounded transition-colors whitespace-nowrap"
                   title="과거 3개월로 이동"
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
@@ -686,7 +682,7 @@ export function DashboardView({
                   onClick={() =>
                     scrollToYearMonth(todayDate.getFullYear(), Math.max(0, todayDate.getMonth() - 1))
                   }
-                  className="px-2.5 py-1 text-xs font-medium bg-white text-slate-900 shadow-sm rounded-md transition-colors whitespace-nowrap"
+                  className="px-2.5 py-1 text-xs font-medium bg-[#3b82f6] text-white rounded shadow-xs transition-colors whitespace-nowrap"
                   title="현재 시점으로 이동"
                 >
                   현재 ({todayDate.getFullYear()}.{String(todayDate.getMonth() + 1).padStart(2, '0')})
@@ -694,7 +690,7 @@ export function DashboardView({
                 <button
                   type="button"
                   onClick={() => handlePanByMonths(3)}
-                  className="inline-flex items-center gap-0.5 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-white hover:text-slate-900 rounded-md transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-0.5 px-2 py-1 text-xs font-medium text-[rgba(242,239,235,0.8)] hover:bg-[rgba(255,255,255,0.05)] hover:text-white rounded transition-colors whitespace-nowrap"
                   title="미래 3개월로 이동"
                 >
                   <span>미래</span>
@@ -717,18 +713,18 @@ export function DashboardView({
             >
               <div style={{ width: `${110 + timelineWindow.months.length * MONTH_WIDTH_PX}px` }}>
                 {/* Month Header */}
-                <div className="grid grid-cols-[110px_1fr] items-center border-b border-slate-200 pb-2 mb-3">
-                  <div className="sticky left-0 z-20 bg-white text-xs font-semibold text-slate-500 pr-2">
+                <div className="grid grid-cols-[110px_1fr] items-center border-b border-[rgba(242,239,235,0.1)] pb-2 mb-3">
+                  <div className="sticky left-0 z-20 bg-[#111113] text-xs font-semibold text-[rgba(242,239,235,0.5)] pr-2">
                     팀원
                   </div>
                   <div
-                    className="grid text-xs font-mono-num font-semibold text-slate-600"
+                    className="grid text-xs font-mono-num font-semibold text-[rgba(242,239,235,0.7)]"
                     style={{
                       gridTemplateColumns: `repeat(${timelineWindow.months.length}, ${MONTH_WIDTH_PX}px)`,
                     }}
                   >
                     {timelineWindow.months.map((m) => (
-                      <div key={m.label} className="border-l border-slate-200 pl-2">
+                      <div key={m.label} className="border-l border-[rgba(242,239,235,0.1)] pl-2">
                         {m.label}
                       </div>
                     ))}
@@ -739,10 +735,10 @@ export function DashboardView({
                 <div className="space-y-2.5">
                   {memberSummaries.map(({ member, trips }) => (
                     <div key={member.id} className="grid grid-cols-[110px_1fr] items-center">
-                      <div className="sticky left-0 z-20 bg-white text-xs font-medium text-slate-800 truncate pr-2 py-1">
+                      <div className="sticky left-0 z-20 bg-[#111113] text-xs font-medium text-[#f2efeb] truncate pr-2 py-1">
                         {member.name}
                       </div>
-                      <div className="relative h-7 bg-slate-50 rounded border border-slate-100">
+                      <div className="relative h-7 bg-[rgba(255,255,255,0.01)] rounded border border-[rgba(242,239,235,0.08)]">
                         {/* Grid lines */}
                         <div
                           className="absolute inset-0 grid pointer-events-none"
@@ -751,13 +747,13 @@ export function DashboardView({
                           }}
                         >
                           {timelineWindow.months.map((m) => (
-                            <div key={m.label} className="border-l border-slate-200/70 h-full" />
+                            <div key={m.label} className="border-l border-[rgba(242,239,235,0.06)] h-full" />
                           ))}
                         </div>
                         {/* Today indicator */}
                         {todayMarkerLeft && (
                           <div
-                            className="absolute top-0 bottom-0 w-px bg-rose-500 z-10 pointer-events-none"
+                            className="absolute top-0 bottom-0 w-px bg-[#f59e0b] z-10 pointer-events-none"
                             style={{ left: todayMarkerLeft }}
                             title={`오늘 (${todayLabel})`}
                           />
@@ -768,10 +764,10 @@ export function DashboardView({
                           const aPos = computeBarPercent(t.actualStartDate, t.actualEndDate);
                           const colorClass =
                             t.status === '완료'
-                              ? 'bg-sky-500/85 border-sky-600 text-white'
+                              ? 'bg-[#3b82f6]/90 border-blue-500 text-white'
                               : t.status === '출장중'
-                                ? 'bg-emerald-600/90 border-emerald-700 text-white'
-                                : 'bg-amber-300/90 border-amber-400 text-amber-950';
+                                ? 'bg-[#10b981]/90 border-emerald-500 text-white'
+                                : 'bg-[#f59e0b]/90 border-amber-500 text-black';
 
                           return (
                             <div key={t.id}>
@@ -791,7 +787,7 @@ export function DashboardView({
                               )}
                               {aPos && (
                                 <div
-                                  className="absolute bottom-0.5 h-1 rounded-full bg-slate-900/70 pointer-events-none"
+                                  className="absolute bottom-0.5 h-1 rounded-full bg-white/50 pointer-events-none"
                                   style={aPos}
                                 />
                               )}
@@ -805,30 +801,30 @@ export function DashboardView({
               </div>
             </div>
 
-            <div className="mt-3 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-4 text-[11px] text-slate-600">
+            <div className="mt-3 pt-3 border-t border-[rgba(242,239,235,0.1)] flex flex-wrap items-center justify-between gap-4 text-[11px] text-[rgba(242,239,235,0.6)]">
               <div className="flex flex-wrap items-center gap-5">
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="w-3 h-3 rounded bg-amber-300 border border-amber-400" />
+                  <span className="w-3 h-3 rounded bg-[#f59e0b] border border-amber-400" />
                   준비중
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="w-3 h-3 rounded bg-emerald-600" />
+                  <span className="w-3 h-3 rounded bg-[#10b981]" />
                   출장중
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="w-3 h-3 rounded bg-sky-500" />
+                  <span className="w-3 h-3 rounded bg-[#3b82f6]" />
                   완료
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="w-4 h-1 rounded-full bg-slate-900/70" />
+                  <span className="w-4 h-1 rounded-full bg-white/50" />
                   실적 기간
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="w-px h-3 bg-rose-500" />
+                  <span className="w-px h-3 bg-[#f59e0b]" />
                   기준일 ({todayLabel})
                 </span>
               </div>
-              <span className="text-slate-400">
+              <span className="text-[rgba(242,239,235,0.4)]">
                 좌우 드래그하여 {timelineWindow.months[0]?.label} ~{' '}
                 {timelineWindow.months[timelineWindow.months.length - 1]?.label} 이동
               </span>
@@ -837,28 +833,28 @@ export function DashboardView({
         </section>
 
         {/* Destination & Project Breakdown */}
-        <section className="bg-white border border-slate-200 rounded-lg overflow-hidden flex flex-col">
-          <div className="px-5 py-4 border-b border-slate-200">
-            <h3 className="text-sm font-bold text-slate-900">출장지별 인원 현황</h3>
-            <p className="text-xs text-slate-500 mt-0.5">
+        <section className="bg-[rgba(255,255,255,0.02)] border border-[rgba(242,239,235,0.1)] rounded overflow-hidden flex flex-col">
+          <div className="px-5 py-4 border-b border-[rgba(242,239,235,0.1)]">
+            <h3 className="text-sm font-bold text-[#f2efeb]">출장지별 인원 현황</h3>
+            <p className="text-xs text-[rgba(242,239,235,0.5)] mt-0.5">
               해외 거점별 투입 인원(선행기술팀 + 협력업체) 집계
             </p>
           </div>
           <div className="p-5 space-y-4 flex-1">
             {destinationStats.length === 0 ? (
-              <div className="text-xs text-slate-400 text-center py-8">
+              <div className="text-xs text-[rgba(242,239,235,0.4)] text-center py-8">
                 집계할 출장 데이터가 없습니다.
               </div>
             ) : (
               destinationStats.map((d) => (
-                <div key={d.destination} className="pb-3 border-b border-slate-100 last:border-b-0 last:pb-0">
+                <div key={d.destination} className="pb-3 border-b border-[rgba(242,239,235,0.06)] last:border-b-0 last:pb-0">
                   <div className="flex items-center justify-between">
-                    <span className="text-sm font-semibold text-slate-900">{d.destination}</span>
-                    <span className="text-xs font-mono-num font-semibold text-slate-800">
+                    <span className="text-sm font-semibold text-[#f2efeb]">{d.destination}</span>
+                    <span className="text-xs font-mono-num font-semibold text-[rgba(242,239,235,0.9)]">
                       총 {d.totalPeople}명 (팀 {d.internalPeople}명)
                     </span>
                   </div>
-                  <div className="mt-1.5 flex items-center gap-3 text-[11px] text-slate-500 font-mono-num">
+                  <div className="mt-1.5 flex items-center gap-3 text-[11px] text-[rgba(242,239,235,0.5)] font-mono-num">
                     <span>출장중 {d.activeCount}</span>
                     <span>·</span>
                     <span>준비중 {d.preparingCount}</span>
@@ -867,22 +863,22 @@ export function DashboardView({
                     <span>·</span>
                     <span>계획 {d.plannedDays}일</span>
                   </div>
-                  <div className="mt-2 h-2 bg-slate-100 rounded-full overflow-hidden flex">
+                  <div className="mt-2 h-2 bg-[rgba(255,255,255,0.06)] rounded-full overflow-hidden flex">
                     {d.completedCount > 0 && (
                       <div
-                        className="bg-sky-500 h-full"
+                        className="bg-[#3b82f6] h-full"
                         style={{ width: `${(d.completedCount / d.totalPeople) * 100}%` }}
                       />
                     )}
                     {d.activeCount > 0 && (
                       <div
-                        className="bg-emerald-600 h-full"
+                        className="bg-[#10b981] h-full"
                         style={{ width: `${(d.activeCount / d.totalPeople) * 100}%` }}
                       />
                     )}
                     {d.preparingCount > 0 && (
                       <div
-                        className="bg-amber-400 h-full"
+                        className="bg-[#f59e0b] h-full"
                         style={{ width: `${(d.preparingCount / d.totalPeople) * 100}%` }}
                       />
                     )}

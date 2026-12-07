@@ -51,6 +51,8 @@ export default function App() {
     envOverride: false,
   });
   const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const [inactivityModalOpen, setInactivityModalOpen] = useState(false);
+  const sessionStartTimeRef = useRef<number>(Date.now());
 
   const [db, setDb] = useState<AppDatabase | null>(null);
   const [loading, setLoading] = useState(false);
@@ -83,8 +85,59 @@ export default function App() {
     setLoading(false);
     setPasswordSettingsOpen(false);
     setConfirmState(null);
+    setInactivityModalOpen(false);
     setAuthNotice(message ?? '접속 인증이 만료되었습니다. 비밀번호를 다시 입력해 주세요.');
   };
+
+  // 15-Minute Inactivity Session Timer
+  useEffect(() => {
+    if (!authToken) return;
+    sessionStartTimeRef.current = Date.now();
+
+    const interval = setInterval(() => {
+      const elapsed = Date.now() - sessionStartTimeRef.current;
+      if (elapsed >= 15 * 60 * 1000 && !inactivityModalOpen) {
+        setInactivityModalOpen(true);
+      }
+    }, 10000);
+
+    return () => clearInterval(interval);
+  }, [authToken, inactivityModalOpen]);
+
+  // Multi-user Real-Time Polling Synchronization
+  useEffect(() => {
+    if (!authToken) return;
+    const interval = setInterval(() => {
+      if (editingAssignment || projectModalOpen || addMemberProject || passwordSettingsOpen) {
+        return;
+      }
+      fetch('/api/data', {
+        headers: { Authorization: `Bearer ${authToken}` },
+      })
+        .then((res) => {
+          if (res.status === 401) {
+            lockSession();
+            throw new Error('UNAUTHORIZED');
+          }
+          if (!res.ok) return null;
+          return res.json();
+        })
+        .then((serverData: AppDatabase) => {
+          if (serverData && Array.isArray(serverData.projects)) {
+            setDb((localDb) => {
+              if (!localDb) return serverData;
+              if (serverData.updatedAt && localDb.updatedAt && serverData.updatedAt !== localDb.updatedAt) {
+                return serverData;
+              }
+              return localDb;
+            });
+          }
+        })
+        .catch(() => {});
+    }, 8000);
+
+    return () => clearInterval(interval);
+  }, [authToken, editingAssignment, projectModalOpen, addMemberProject, passwordSettingsOpen]);
 
   useEffect(() => {
     let mounted = true;
@@ -196,6 +249,78 @@ export default function App() {
   const handleManualSave = () => {
     if (!db) return;
     enqueueSave(db, true);
+  };
+
+  const handleDownloadBackup = async () => {
+    const token = authTokenRef.current;
+    if (!token) {
+      lockSession();
+      return;
+    }
+    try {
+      const res = await fetch('/api/backup/download', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.status === 401) {
+        lockSession();
+        return;
+      }
+      if (!res.ok) throw new Error('Download failed');
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `dsc-trips-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+      showToast('모든 데이터가 JSON 백업 파일로 다운로드되었습니다.');
+    } catch {
+      showToast('백업 파일 다운로드 중 오류가 발생했습니다.');
+    }
+  };
+
+  const handleUploadBackup = async (file: File) => {
+    const token = authTokenRef.current;
+    if (!token) {
+      lockSession();
+      return;
+    }
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as AppDatabase;
+      if (
+        !parsed ||
+        !Array.isArray(parsed.teamMembers) ||
+        !Array.isArray(parsed.vendors) ||
+        !Array.isArray(parsed.projects) ||
+        !Array.isArray(parsed.assignments)
+      ) {
+        showToast('올바른 백업 JSON 형식이 아닙니다.');
+        return;
+      }
+
+      const res = await fetch('/api/backup/upload', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(parsed),
+      });
+
+      if (res.status === 401) {
+        lockSession();
+        return;
+      }
+      if (!res.ok) throw new Error('Upload failed');
+      const savedData = (await res.json()) as AppDatabase;
+      setDb(savedData);
+      showToast('백업 파일이 성공적으로 복원되어 SQLite에 저장되었습니다.');
+    } catch {
+      showToast('백업 파일 업로드 및 복원 중 오류가 발생했습니다.');
+    }
   };
 
   const currentDb = db ?? EMPTY_DB;
@@ -541,7 +666,7 @@ export default function App() {
     : null;
 
   return (
-    <div className="min-h-screen flex bg-slate-50 text-slate-900">
+    <div className="min-h-screen flex bg-[#111113] text-[#f2efeb]">
       <Sidebar
         activeTab={activeTab}
         onSelectTab={(tab) => {
@@ -558,28 +683,30 @@ export default function App() {
           lockSession('화면이 잠겼습니다. 다시 접속하려면 비밀번호를 입력해 주세요.')
         }
         counts={counts}
+        onDownloadBackup={handleDownloadBackup}
+        onUploadBackup={handleUploadBackup}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
       />
 
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Clean 3-zone Top Header */}
-        <header className="sticky top-0 z-30 bg-white border-b border-slate-200 px-5 lg:px-8 h-14 flex items-center justify-between gap-6">
+        <header className="sticky top-0 z-30 bg-[#111113] border-b border-[rgba(242,239,235,0.1)] px-5 lg:px-8 h-16 flex items-center justify-between gap-6">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden p-1.5 rounded-md text-slate-600 hover:bg-slate-100"
+              className="lg:hidden p-1.5 rounded text-[rgba(242,239,235,0.6)] hover:bg-white/5"
               aria-label="메뉴 열기"
             >
               <Menu className="w-5 h-5" />
             </button>
-            <h1 className="text-base font-bold text-slate-900 truncate whitespace-nowrap">
+            <h1 className="text-sm font-bold text-[#f2efeb] truncate whitespace-nowrap">
               {tabTitles[activeTab]}
             </h1>
           </div>
 
-          <div className="hidden md:flex items-center gap-4 text-xs text-slate-500 whitespace-nowrap shrink-0">
+          <div className="hidden md:flex items-center gap-4 text-xs text-[rgba(242,239,235,0.5)] whitespace-nowrap shrink-0">
             <span>조회 기준: {selectedYear === 'all' ? '전체 연도' : `${selectedYear}년`}</span>
             <span aria-hidden="true">·</span>
             <span className="font-mono-num">선행기술팀 {currentDb.teamMembers.length}명</span>
@@ -591,7 +718,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setPasswordSettingsOpen(true)}
-              className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors whitespace-nowrap"
+              className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[rgba(242,239,235,0.8)] hover:text-white hover:bg-white/5 rounded transition-colors whitespace-nowrap border border-[rgba(242,239,235,0.15)]"
               title="사용자 접속 비밀번호 설정"
             >
               <KeyRound className="w-3.5 h-3.5" />
@@ -600,7 +727,7 @@ export default function App() {
             <button
               type="button"
               onClick={handleManualSave}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[rgba(242,239,235,0.8)] hover:text-white bg-white/5 hover:bg-white/10 rounded transition-colors whitespace-nowrap border border-[rgba(242,239,235,0.15)]"
               title="SQLite 데이터베이스에 즉시 저장"
             >
               <Save className="w-3.5 h-3.5" />
@@ -609,7 +736,7 @@ export default function App() {
             <button
               type="button"
               onClick={handleResetToSample}
-              className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors whitespace-nowrap"
+              className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[rgba(242,239,235,0.8)] hover:text-white hover:bg-white/5 rounded transition-colors whitespace-nowrap border border-[rgba(242,239,235,0.15)]"
               title="초기 데이터 복원"
             >
               <RotateCcw className="w-3.5 h-3.5" />
@@ -621,7 +748,7 @@ export default function App() {
                 setEditingProject(null);
                 setProjectModalOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-md transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#3b82f6] hover:bg-blue-600 rounded transition-colors whitespace-nowrap shrink-0 shadow-xs"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>프로젝트 추가</span>
@@ -771,9 +898,51 @@ export default function App() {
         }
       />
 
+      {/* 15-Minute Inactivity Session Check Modal */}
+      {inactivityModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-4">
+          <div className="relative z-10 w-full max-w-sm bg-[#18181b] text-[#f2efeb] rounded-xl shadow-2xl border border-[rgba(242,239,235,0.15)] p-6 space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="p-2 rounded bg-amber-500/10 text-amber-400 shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-[#f2efeb]">접속 시간 연장 확인</h3>
+                <p className="text-xs text-[rgba(242,239,235,0.7)] mt-1 leading-relaxed">
+                  비밀번호 입력 후 15분이 경과했습니다. 접속 상태를 계속 유지하시겠습니까?
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  lockSession('세션이 종료되었습니다. 다시 접속하려면 비밀번호를 입력해 주세요.');
+                  setInactivityModalOpen(false);
+                }}
+                className="px-3.5 py-2 text-xs font-medium text-[rgba(242,239,235,0.8)] bg-transparent border border-[rgba(242,239,235,0.2)] rounded hover:bg-white/5"
+              >
+                로그아웃
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  sessionStartTimeRef.current = Date.now();
+                  setInactivityModalOpen(false);
+                  showToast('접속 시간이 15분 연장되었습니다.');
+                }}
+                className="px-3.5 py-2 text-xs font-semibold text-white bg-[#3b82f6] hover:bg-blue-600 rounded shadow-xs"
+              >
+                계속 유지
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Delete Confirmation Dialog */}
       {confirmState && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
           <div
             className="fixed inset-0"
             onClick={() => setConfirmState(null)}
@@ -782,15 +951,15 @@ export default function App() {
           <div
             role="alertdialog"
             aria-modal="true"
-            className="relative z-10 w-full max-w-sm bg-white rounded-xl shadow-2xl border border-slate-200 p-6 space-y-4"
+            className="relative z-10 w-full max-w-sm bg-[#18181b] text-[#f2efeb] rounded-xl shadow-2xl border border-[rgba(242,239,235,0.15)] p-6 space-y-4"
           >
             <div className="flex items-start gap-3">
-              <div className="p-2 rounded-lg bg-rose-50 text-rose-600 shrink-0">
+              <div className="p-2 rounded bg-rose-500/10 text-rose-400 shrink-0">
                 <AlertTriangle className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-slate-900">{confirmState.title}</h3>
-                <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                <h3 className="text-sm font-bold text-[#f2efeb]">{confirmState.title}</h3>
+                <p className="text-xs text-[rgba(242,239,235,0.7)] mt-1 leading-relaxed">
                   {confirmState.message}
                 </p>
               </div>
@@ -799,14 +968,14 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setConfirmState(null)}
-                className="px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50"
+                className="px-3.5 py-2 text-xs font-medium text-[rgba(242,239,235,0.8)] bg-transparent border border-[rgba(242,239,235,0.2)] rounded hover:bg-white/5"
               >
                 취소
               </button>
               <button
                 type="button"
                 onClick={confirmState.onConfirm}
-                className="px-3.5 py-2 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-md"
+                className="px-3.5 py-2 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded shadow-xs"
               >
                 확인
               </button>

@@ -1,3 +1,4 @@
+import React, { useRef } from 'react';
 import {
   LayoutDashboard,
   Table2,
@@ -8,6 +9,8 @@ import {
   X,
   KeyRound,
   Lock,
+  Upload,
+  Database,
 } from 'lucide-react';
 import { WorkspaceTab } from '../types/trip';
 
@@ -19,6 +22,8 @@ interface SidebarProps {
   onSelectYear: (year: number | 'all') => void;
   onExportCsv: () => void;
   onExportPptx: () => void;
+  onDownloadBackup: () => void;
+  onUploadBackup: (file: File) => void;
   onOpenPasswordSettings: () => void;
   onLockScreen: () => void;
   counts: {
@@ -39,12 +44,16 @@ export function Sidebar({
   onSelectYear,
   onExportCsv,
   onExportPptx,
+  onDownloadBackup,
+  onUploadBackup,
   onOpenPasswordSettings,
   onLockScreen,
   counts,
   mobileOpen,
   onCloseMobile,
 }: SidebarProps) {
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
   const navItems: Array<{
     id: WorkspaceTab;
     label: string;
@@ -58,30 +67,30 @@ export function Sidebar({
   ];
 
   const sidebarContent = (
-    <div className="flex h-full flex-col bg-slate-900 text-slate-200 select-none">
-      <div className="flex items-center justify-between px-5 py-5 border-b border-slate-800">
-        <div>
-          <div className="text-base font-bold tracking-tight text-white whitespace-nowrap">
-            DSC 선행기술팀
-          </div>
-          <div className="text-xs text-slate-400 mt-0.5 whitespace-nowrap">
-            해외출장 일정 관리
-          </div>
+    <div className="flex h-full flex-col bg-[#111113] text-[#f2efeb] select-none border-r border-[rgba(242,239,235,0.1)]">
+      <div className="p-6 border-b border-[rgba(242,239,235,0.1)] flex items-center justify-between">
+        <div className="brand">
+          <h1 className="font-syne text-xl font-extrabold tracking-tight text-[#f2efeb]">
+            DSC Pioneer
+          </h1>
+          <p className="font-mono-num text-[10px] uppercase tracking-widest text-[rgba(242,239,235,0.5)] mt-1">
+            Travel Management System
+          </p>
         </div>
         <button
           type="button"
           onClick={onCloseMobile}
-          className="lg:hidden p-1.5 rounded-md text-slate-400 hover:text-white hover:bg-slate-800"
+          className="lg:hidden p-1.5 rounded text-[rgba(242,239,235,0.5)] hover:text-white hover:bg-[rgba(242,239,235,0.1)]"
           aria-label="메뉴 닫기"
         >
           <X className="w-4 h-4" />
         </button>
       </div>
 
-      <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto" aria-label="주 메뉴">
-        <div className="px-2.5 pb-2 text-[11px] font-medium text-slate-400">
-          업무 메뉴
-        </div>
+      <nav className="flex-1 px-4 py-6 space-y-1 overflow-y-auto" aria-label="주 메뉴">
+        <span className="font-mono-num text-[10px] uppercase tracking-[0.15em] text-[rgba(242,239,235,0.5)] block mb-3 px-1">
+          Operations
+        </span>
         {navItems.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
@@ -93,10 +102,10 @@ export function Sidebar({
                 onSelectTab(item.id);
                 onCloseMobile();
               }}
-              className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
+              className={`w-full flex items-center justify-between px-3 py-2.5 rounded text-xs transition-all ${
                 isActive
-                  ? 'bg-blue-700 text-white'
-                  : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                  ? 'bg-[rgba(255,255,255,0.06)] text-[#f2efeb] border-l-2 border-[#3b82f6] font-semibold'
+                  : 'text-[rgba(242,239,235,0.6)] hover:bg-[rgba(255,255,255,0.03)] hover:text-[#f2efeb]'
               }`}
             >
               <span className="flex items-center gap-2.5">
@@ -105,8 +114,8 @@ export function Sidebar({
               </span>
               {typeof item.count === 'number' && (
                 <span
-                  className={`font-mono-num text-xs ${
-                    isActive ? 'text-blue-100' : 'text-slate-400'
+                  className={`font-mono-num text-[11px] ${
+                    isActive ? 'text-blue-400' : 'text-[rgba(242,239,235,0.4)]'
                   }`}
                 >
                   {item.count}
@@ -116,17 +125,17 @@ export function Sidebar({
           );
         })}
 
-        <div className="pt-5 px-2.5 pb-2 text-[11px] font-medium text-slate-400">
-          조회 연도
-        </div>
+        <span className="font-mono-num text-[10px] uppercase tracking-[0.15em] text-[rgba(242,239,235,0.5)] block mt-6 mb-3 px-1">
+          Fiscal Year
+        </span>
         <div className="px-1 flex flex-wrap gap-1.5">
           <button
             type="button"
             onClick={() => onSelectYear('all')}
-            className={`px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+            className={`flex-1 px-2.5 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap border ${
               selectedYear === 'all'
-                ? 'bg-slate-700 text-white'
-                : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+                ? 'bg-[#3b82f6] text-white border-[#3b82f6]'
+                : 'bg-transparent border-[rgba(242,239,235,0.1)] text-[rgba(242,239,235,0.7)] hover:border-[rgba(242,239,235,0.3)] hover:text-[#f2efeb]'
             }`}
           >
             전체
@@ -136,10 +145,10 @@ export function Sidebar({
               key={y}
               type="button"
               onClick={() => onSelectYear(y)}
-              className={`px-2.5 py-1.5 text-xs font-medium rounded-md font-mono-num transition-colors whitespace-nowrap ${
+              className={`flex-1 px-2.5 py-1.5 text-xs font-medium font-mono-num rounded transition-colors whitespace-nowrap border ${
                 selectedYear === y
-                  ? 'bg-slate-700 text-white'
-                  : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+                  ? 'bg-[#3b82f6] text-white border-[#3b82f6]'
+                  : 'bg-transparent border-[rgba(242,239,235,0.1)] text-[rgba(242,239,235,0.7)] hover:border-[rgba(242,239,235,0.3)] hover:text-[#f2efeb]'
               }`}
             >
               {y}
@@ -148,32 +157,66 @@ export function Sidebar({
         </div>
       </nav>
 
-      <div className="p-4 border-t border-slate-800 space-y-2">
+      <div className="p-4 border-t border-[rgba(242,239,235,0.1)] space-y-2 bg-[rgba(0,0,0,0.2)]">
         <button
           type="button"
           onClick={onExportPptx}
-          className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg text-xs font-medium bg-blue-700 hover:bg-blue-600 text-white transition-colors whitespace-nowrap"
+          className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded text-xs font-semibold bg-[#3b82f6] hover:bg-blue-600 text-white transition-colors whitespace-nowrap shadow-sm"
         >
           <Presentation className="w-3.5 h-3.5 shrink-0" />
-          <span>PPT 파일 내보내기</span>
+          <span>PPT 내보내기</span>
         </button>
         <button
           type="button"
           onClick={onExportCsv}
-          className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition-colors whitespace-nowrap"
+          className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded text-xs font-medium bg-transparent hover:bg-[rgba(255,255,255,0.05)] text-[#f2efeb] border border-[rgba(242,239,235,0.15)] transition-colors whitespace-nowrap"
         >
           <Download className="w-3.5 h-3.5 shrink-0" />
-          <span>엑셀(CSV) 내보내기</span>
+          <span>CSV 내보내기</span>
         </button>
 
-        <div className="pt-2 mt-2 border-t border-slate-800 flex items-center gap-1.5">
+        <div className="pt-1 border-t border-[rgba(242,239,235,0.1)] grid grid-cols-2 gap-1.5 pt-2">
+          <button
+            type="button"
+            onClick={onDownloadBackup}
+            className="flex items-center justify-center gap-1 px-2 py-2 rounded text-[11px] font-medium text-[rgba(242,239,235,0.8)] hover:text-white bg-white/5 hover:bg-white/10 border border-[rgba(242,239,235,0.15)] transition-colors whitespace-nowrap"
+            title="모든 데이터를 JSON 백업 파일로 다운로드"
+          >
+            <Database className="w-3 h-3 shrink-0 text-[#3b82f6]" />
+            <span>백업 다운로드</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="flex items-center justify-center gap-1 px-2 py-2 rounded text-[11px] font-medium text-[rgba(242,239,235,0.8)] hover:text-white bg-white/5 hover:bg-white/10 border border-[rgba(242,239,235,0.15)] transition-colors whitespace-nowrap"
+            title="JSON 백업 파일을 업로드하여 SQLite 데이터 복원"
+          >
+            <Upload className="w-3 h-3 shrink-0 text-[#10b981]" />
+            <span>백업 업로드</span>
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) {
+                onUploadBackup(file);
+                e.target.value = '';
+              }
+            }}
+          />
+        </div>
+
+        <div className="pt-2 border-t border-[rgba(242,239,235,0.1)] flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => {
               onOpenPasswordSettings();
               onCloseMobile();
             }}
-            className="flex-1 flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 border border-slate-800 hover:border-slate-700 transition-colors whitespace-nowrap"
+            className="flex-1 flex items-center justify-center gap-1.5 px-2.5 py-2 rounded text-xs font-medium text-[rgba(242,239,235,0.8)] hover:text-white hover:bg-[rgba(255,255,255,0.05)] border border-[rgba(242,239,235,0.15)] transition-colors whitespace-nowrap"
           >
             <KeyRound className="w-3.5 h-3.5 shrink-0" />
             <span>비밀번호 설정</span>
@@ -184,7 +227,7 @@ export function Sidebar({
               onCloseMobile();
               onLockScreen();
             }}
-            className="flex items-center justify-center gap-1 px-2.5 py-2 rounded-lg text-xs font-medium text-slate-400 hover:text-white hover:bg-slate-800 border border-slate-800 hover:border-slate-700 transition-colors whitespace-nowrap"
+            className="flex items-center justify-center gap-1 px-2.5 py-2 rounded text-xs font-medium text-[rgba(242,239,235,0.6)] hover:text-white hover:bg-[rgba(255,255,255,0.05)] border border-[rgba(242,239,235,0.15)] transition-colors whitespace-nowrap"
             title="화면 잠금"
             aria-label="화면 잠금"
           >
@@ -199,7 +242,7 @@ export function Sidebar({
   return (
     <>
       {/* Desktop sidebar */}
-      <aside className="hidden lg:block w-60 shrink-0 border-r border-slate-200 bg-slate-900">
+      <aside className="hidden lg:block w-[260px] shrink-0 border-r border-[rgba(242,239,235,0.1)] bg-[#111113]">
         {sidebarContent}
       </aside>
 
@@ -207,11 +250,11 @@ export function Sidebar({
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
-            className="fixed inset-0 bg-slate-900/50"
+            className="fixed inset-0 bg-black/60 backdrop-blur-xs"
             onClick={onCloseMobile}
             aria-hidden="true"
           />
-          <aside className="relative w-64 max-w-[80vw] h-full z-10 shadow-xl">
+          <aside className="relative w-[280px] max-w-[85vw] h-full z-10 shadow-2xl bg-[#111113]">
             {sidebarContent}
           </aside>
         </div>

@@ -1,8 +1,25 @@
 @import "tailwindcss";
 
+:root {
+  --bg: #111113;
+  --ink: #f2efeb;
+  --ink-muted: rgba(242, 239, 235, 0.5);
+  --ink-faint: rgba(242, 239, 235, 0.1);
+  --accent: #3b82f6;
+  --accent-glow: rgba(59, 130, 246, 0.2);
+  --success: #10b981;
+  --warning: #f59e0b;
+}
+
 @layer base {
   html {
-    font-family: "Plus Jakarta Sans", "Noto Sans KR", -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: "Inter", "Noto Sans KR", -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: var(--bg);
+    color: var(--ink);
+  }
+
+  .font-syne {
+    font-family: "Syne", sans-serif;
   }
 
   .font-mono-num {
@@ -15,18 +32,18 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Subtle horizontal scrollbar for wide engineering schedules */
-.schedule-scroll::-webkit-scrollbar {
-  height: 8px;
-  width: 8px;
+/* Custom dark scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
 }
-.schedule-scroll::-webkit-scrollbar-track {
-  background: #f1f5f9;
+::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.02);
 }
-.schedule-scroll::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 4px;
+::-webkit-scrollbar-thumb {
+  background: rgba(242, 239, 235, 0.15);
+  border-radius: 10px;
 }
-.schedule-scroll::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(242, 239, 235, 0.3);
 }

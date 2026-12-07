@@ -37,14 +37,12 @@ export function AddMemberToProjectModal({
   const [vendorCompanyFilter, setVendorCompanyFilter] = useState<string>('all');
   const [searchTerm, setSearchTerm] = useState('');
 
-  // Shared initial schedule for selected people
   const [plannedStartDate, setPlannedStartDate] = useState('');
   const [plannedEndDate, setPlannedEndDate] = useState('');
   const [actualStartDate, setActualStartDate] = useState('');
   const [actualEndDate, setActualEndDate] = useState('');
   const [status, setStatus] = useState<TripStatus>('준비중');
 
-  // Custom single entry fields
   const [customType, setCustomType] = useState<PersonType>('vendor');
   const [customCompany, setCustomCompany] = useState('');
   const [customName, setCustomName] = useState('');
@@ -158,7 +156,6 @@ export function AddMemberToProjectModal({
       return;
     }
 
-    // Custom entry mode
     const finalCompany = customType === 'internal' ? '디에스시' : customCompany.trim();
     const finalName = customName.trim() || '미정';
     if (!finalCompany) return;
@@ -217,27 +214,27 @@ export function AddMemberToProjectModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
       <div className="fixed inset-0" onClick={onClose} aria-hidden="true" />
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="add-member-modal-title"
-        className="relative z-10 w-full max-w-2xl max-h-[90vh] bg-white rounded-xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden"
+        className="relative z-10 w-full max-w-2xl max-h-[90vh] bg-[#18181b] text-[#f2efeb] rounded-xl shadow-2xl border border-[rgba(242,239,235,0.15)] flex flex-col overflow-hidden"
       >
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-[rgba(242,239,235,0.1)]">
           <div>
-            <h2 id="add-member-modal-title" className="text-base font-bold text-slate-900">
+            <h2 id="add-member-modal-title" className="text-sm font-bold text-[#f2efeb]">
               프로젝트 인원 추가
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-[rgba(242,239,235,0.5)] mt-0.5">
               {project.year} · {project.vehicleModel} {project.stage} · {project.destination}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+            className="p-1.5 rounded text-[rgba(242,239,235,0.5)] hover:text-white hover:bg-white/10"
             aria-label="닫기"
           >
             <X className="w-4 h-4" />
@@ -245,18 +242,18 @@ export function AddMemberToProjectModal({
         </div>
 
         {/* Mode selector */}
-        <div className="px-6 pt-4 pb-3 border-b border-slate-100 bg-slate-50/70">
-          <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-200/70 rounded-lg">
+        <div className="px-6 pt-4 pb-3 border-b border-[rgba(242,239,235,0.1)] bg-[rgba(0,0,0,0.2)]">
+          <div className="grid grid-cols-3 gap-1.5 p-1 bg-black/40 rounded border border-[rgba(242,239,235,0.1)]">
             <button
               type="button"
               onClick={() => {
                 setMode('team');
                 setSearchTerm('');
               }}
-              className={`flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+              className={`flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded transition-colors whitespace-nowrap ${
                 mode === 'team'
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-[#3b82f6] text-white shadow-xs'
+                  : 'text-[rgba(242,239,235,0.6)] hover:text-[#f2efeb]'
               }`}
             >
               <Users className="w-3.5 h-3.5" />
@@ -268,10 +265,10 @@ export function AddMemberToProjectModal({
                 setMode('vendor');
                 setSearchTerm('');
               }}
-              className={`flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+              className={`flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded transition-colors whitespace-nowrap ${
                 mode === 'vendor'
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-[#3b82f6] text-white shadow-xs'
+                  : 'text-[rgba(242,239,235,0.6)] hover:text-[#f2efeb]'
               }`}
             >
               <Building2 className="w-3.5 h-3.5" />
@@ -280,10 +277,10 @@ export function AddMemberToProjectModal({
             <button
               type="button"
               onClick={() => setMode('custom')}
-              className={`flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+              className={`flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded transition-colors whitespace-nowrap ${
                 mode === 'custom'
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-[#3b82f6] text-white shadow-xs'
+                  : 'text-[rgba(242,239,235,0.6)] hover:text-[#f2efeb]'
               }`}
             >
               <UserPlus className="w-3.5 h-3.5" />
@@ -305,13 +302,13 @@ export function AddMemberToProjectModal({
                       ? '성명 또는 담당업무 검색...'
                       : '업체명, 성명 또는 담당업무 검색...'
                   }
-                  className="flex-1 min-w-[180px] px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  className="flex-1 min-w-[180px] px-3 py-2 text-sm bg-black/40 border border-[rgba(242,239,235,0.2)] rounded text-[#f2efeb] placeholder:text-[rgba(242,239,235,0.3)] focus:outline-none focus:ring-2 focus:ring-[#3b82f6]"
                 />
                 {mode === 'vendor' && (
                   <select
                     value={vendorCompanyFilter}
                     onChange={(e) => setVendorCompanyFilter(e.target.value)}
-                    className="px-3 py-2 text-sm border border-slate-300 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
+                    className="px-3 py-2 text-sm border border-[rgba(242,239,235,0.2)] rounded bg-[#18181b] text-[#f2efeb] focus:outline-none focus:ring-2 focus:ring-[#3b82f6]"
                   >
                     <option value="all">전체 업체</option>
                     {vendorCompanies.map((c) => (
@@ -323,10 +320,10 @@ export function AddMemberToProjectModal({
                 )}
               </div>
 
-              <div className="border border-slate-200 rounded-lg divide-y divide-slate-100 max-h-56 overflow-y-auto">
+              <div className="border border-[rgba(242,239,235,0.1)] rounded divide-y divide-[rgba(242,239,235,0.06)] max-h-56 overflow-y-auto bg-black/20">
                 {mode === 'team' ? (
                   filteredTeam.length === 0 ? (
-                    <div className="p-6 text-center text-xs text-slate-500">
+                    <div className="p-6 text-center text-xs text-[rgba(242,239,235,0.4)]">
                       선택 가능한 선행기술팀 인원이 없습니다.
                     </div>
                   ) : (
@@ -338,36 +335,36 @@ export function AddMemberToProjectModal({
                           type="button"
                           onClick={() => toggleTeam(m.id)}
                           className={`w-full flex items-center justify-between px-4 py-2.5 text-left transition-colors ${
-                            checked ? 'bg-blue-50/70' : 'hover:bg-slate-50'
+                            checked ? 'bg-[rgba(59,130,246,0.15)]' : 'hover:bg-white/5'
                           }`}
                         >
                           <div className="flex items-center gap-3 min-w-0">
                             <div
                               className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
                                 checked
-                                  ? 'bg-blue-700 border-blue-700 text-white'
-                                  : 'border-slate-300 bg-white'
+                                  ? 'bg-[#3b82f6] border-[#3b82f6] text-white'
+                                  : 'border-[rgba(242,239,235,0.3)] bg-black/40'
                               }`}
                             >
                               {checked && <Check className="w-3 h-3" />}
                             </div>
                             <div className="min-w-0">
-                              <div className="text-sm font-medium text-slate-900 truncate">
+                              <div className="text-sm font-medium text-[#f2efeb] truncate">
                                 {m.name}{' '}
-                                <span className="text-xs font-normal text-slate-500">
+                                <span className="text-xs font-normal text-[rgba(242,239,235,0.5)]">
                                   · {m.position}
                                 </span>
                               </div>
-                              <div className="text-xs text-slate-500 truncate">{m.defaultTask}</div>
+                              <div className="text-xs text-[rgba(242,239,235,0.6)] truncate">{m.defaultTask}</div>
                             </div>
                           </div>
-                          <span className="text-xs text-slate-400 shrink-0 ml-2">디에스시</span>
+                          <span className="text-xs text-[rgba(242,239,235,0.4)] shrink-0 ml-2">디에스시</span>
                         </button>
                       );
                     })
                   )
                 ) : filteredVendors.length === 0 ? (
-                  <div className="p-6 text-center text-xs text-slate-500">
+                  <div className="p-6 text-center text-xs text-[rgba(242,239,235,0.4)]">
                     조건에 맞는 협력업체 인원이 없습니다.
                   </div>
                 ) : (
@@ -379,25 +376,25 @@ export function AddMemberToProjectModal({
                         type="button"
                         onClick={() => toggleVendor(v.id)}
                         className={`w-full flex items-center justify-between px-4 py-2.5 text-left transition-colors ${
-                          checked ? 'bg-blue-50/70' : 'hover:bg-slate-50'
+                          checked ? 'bg-[rgba(59,130,246,0.15)]' : 'hover:bg-white/5'
                         }`}
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           <div
                             className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
                               checked
-                                ? 'bg-blue-700 border-blue-700 text-white'
-                                : 'border-slate-300 bg-white'
+                                ? 'bg-[#3b82f6] border-[#3b82f6] text-white'
+                                : 'border-[rgba(242,239,235,0.3)] bg-black/40'
                             }`}
                           >
                             {checked && <Check className="w-3 h-3" />}
                           </div>
                           <div className="min-w-0">
-                            <div className="text-sm font-medium text-slate-900 truncate">
+                            <div className="text-sm font-medium text-[#f2efeb] truncate">
                               {v.company}{' '}
-                              <span className="text-slate-700 font-semibold">· {v.name}</span>
+                              <span className="text-[#f2efeb] font-semibold">· {v.name}</span>
                             </div>
-                            <div className="text-xs text-slate-500 truncate">
+                            <div className="text-xs text-[rgba(242,239,235,0.6)] truncate">
                               {v.defaultTask}
                               {v.specialty ? ` · ${v.specialty}` : ''}
                             </div>
@@ -408,9 +405,9 @@ export function AddMemberToProjectModal({
                   })
                 )}
               </div>
-              <div className="text-xs text-slate-500">
+              <div className="text-xs text-[rgba(242,239,235,0.6)]">
                 선택됨:{' '}
-                <span className="font-mono-num font-semibold text-blue-700">
+                <span className="font-mono-num font-semibold text-[#3b82f6]">
                   {mode === 'team' ? selectedTeamIds.length : selectedVendorIds.length}명
                 </span>{' '}
                 (중복 선택하여 일괄 추가 가능)
@@ -420,18 +417,18 @@ export function AddMemberToProjectModal({
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">구분</label>
+                  <label className="block text-xs font-medium text-[rgba(242,239,235,0.8)] mb-1">구분</label>
                   <select
                     value={customType}
                     onChange={(e) => setCustomType(e.target.value as PersonType)}
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
+                    className="w-full px-3 py-2 text-sm border border-[rgba(242,239,235,0.2)] rounded bg-[#18181b] text-[#f2efeb]"
                   >
                     <option value="internal">선행기술팀 (디에스시)</option>
                     <option value="vendor">협력업체 인원</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-[rgba(242,239,235,0.8)] mb-1">
                     소속 / 업체명
                   </label>
                   <input
@@ -441,11 +438,11 @@ export function AddMemberToProjectModal({
                     value={customType === 'internal' ? '디에스시' : customCompany}
                     onChange={(e) => setCustomCompany(e.target.value)}
                     placeholder="예: 누리ECS, 다올이엔지"
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md disabled:bg-slate-100"
+                    className="w-full px-3 py-2 text-sm bg-black/40 border border-[rgba(242,239,235,0.2)] rounded text-[#f2efeb] disabled:bg-white/5 disabled:text-[rgba(242,239,235,0.4)]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-[rgba(242,239,235,0.8)] mb-1">
                     성명 (비워두면 미정)
                   </label>
                   <input
@@ -453,11 +450,11 @@ export function AddMemberToProjectModal({
                     value={customName}
                     onChange={(e) => setCustomName(e.target.value)}
                     placeholder="성명 또는 미정"
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                    className="w-full px-3 py-2 text-sm bg-black/40 border border-[rgba(242,239,235,0.2)] rounded text-[#f2efeb]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-[rgba(242,239,235,0.8)] mb-1">
                     추가 인원 수 (동일 조건 복제)
                   </label>
                   <input
@@ -466,26 +463,26 @@ export function AddMemberToProjectModal({
                     max={20}
                     value={customCount}
                     onChange={(e) => setCustomCount(Math.max(1, Number(e.target.value)))}
-                    className="w-full px-3 py-2 text-sm font-mono-num border border-slate-300 rounded-md"
+                    className="w-full px-3 py-2 text-sm font-mono-num bg-black/40 border border-[rgba(242,239,235,0.2)] rounded text-[#f2efeb]"
                   />
                 </div>
                 <div className="col-span-2">
-                  <label className="block text-xs font-medium text-slate-700 mb-1">담당업무</label>
+                  <label className="block text-xs font-medium text-[rgba(242,239,235,0.8)] mb-1">담당업무</label>
                   <input
                     type="text"
                     value={customTask}
                     onChange={(e) => setCustomTask(e.target.value)}
                     placeholder="예: 부스 셋업, PLC 배선"
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                    className="w-full px-3 py-2 text-sm bg-black/40 border border-[rgba(242,239,235,0.2)] rounded text-[#f2efeb]"
                   />
                 </div>
               </div>
-              <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+              <label className="inline-flex items-center gap-2 text-xs text-[rgba(242,239,235,0.8)] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={alsoSaveToRoster}
                   onChange={(e) => setAlsoSaveToRoster(e.target.checked)}
-                  className="rounded border-slate-300 text-blue-700 focus:ring-blue-600"
+                  className="rounded bg-black/40 border-[rgba(242,239,235,0.3)] text-[#3b82f6] focus:ring-[#3b82f6]"
                 />
                 <span>명단 관리(선행기술팀/협력업체)에도 함께 저장 (미정 제외)</span>
               </label>
@@ -493,17 +490,17 @@ export function AddMemberToProjectModal({
           )}
 
           {/* Common initial schedule inputs */}
-          <div className="pt-4 border-t border-slate-200 space-y-3">
-            <div className="text-xs font-semibold text-slate-800">
+          <div className="pt-4 border-t border-[rgba(242,239,235,0.1)] space-y-3">
+            <div className="text-xs font-semibold text-[#f2efeb]">
               초기 출장 일정 및 상태 설정 (추후 개인별 수정 가능)
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label className="block text-xs text-slate-600 mb-1">상태</label>
+                <label className="block text-xs text-[rgba(242,239,235,0.6)] mb-1">상태</label>
                 <select
                   value={status}
                   onChange={(e) => setStatus(e.target.value as TripStatus)}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
+                  className="w-full px-3 py-2 text-sm border border-[rgba(242,239,235,0.2)] rounded bg-[#18181b] text-[#f2efeb]"
                 >
                   <option value="준비중">준비중</option>
                   <option value="출장중">출장중</option>
@@ -511,51 +508,51 @@ export function AddMemberToProjectModal({
                 </select>
               </div>
               <div>
-                <label className="block text-xs text-slate-600 mb-1">계획 시작일</label>
+                <label className="block text-xs text-[rgba(242,239,235,0.6)] mb-1">계획 시작일</label>
                 <input
                   type="date"
                   value={plannedStartDate}
                   onChange={(e) => setPlannedStartDate(e.target.value)}
-                  className="w-full px-3 py-2 text-sm font-mono-num border border-slate-300 rounded-md"
+                  className="w-full px-3 py-2 text-sm font-mono-num bg-black/40 border border-[rgba(242,239,235,0.2)] rounded text-[#f2efeb]"
                 />
               </div>
               <div>
-                <label className="block text-xs text-slate-600 mb-1">계획 종료일</label>
+                <label className="block text-xs text-[rgba(242,239,235,0.6)] mb-1">계획 종료일</label>
                 <input
                   type="date"
                   value={plannedEndDate}
                   min={plannedStartDate || undefined}
                   onChange={(e) => setPlannedEndDate(e.target.value)}
-                  className="w-full px-3 py-2 text-sm font-mono-num border border-slate-300 rounded-md"
+                  className="w-full px-3 py-2 text-sm font-mono-num bg-black/40 border border-[rgba(242,239,235,0.2)] rounded text-[#f2efeb]"
                 />
               </div>
               <div className="sm:col-start-2">
-                <label className="block text-xs text-slate-600 mb-1">실적 시작일 (선택)</label>
+                <label className="block text-xs text-[rgba(242,239,235,0.6)] mb-1">실적 시작일 (선택)</label>
                 <input
                   type="date"
                   value={actualStartDate}
                   onChange={(e) => setActualStartDate(e.target.value)}
-                  className="w-full px-3 py-2 text-sm font-mono-num border border-slate-300 rounded-md"
+                  className="w-full px-3 py-2 text-sm font-mono-num bg-black/40 border border-[rgba(242,239,235,0.2)] rounded text-[#f2efeb]"
                 />
               </div>
               <div>
-                <label className="block text-xs text-slate-600 mb-1">실적 종료일 (선택)</label>
+                <label className="block text-xs text-[rgba(242,239,235,0.6)] mb-1">실적 종료일 (선택)</label>
                 <input
                   type="date"
                   value={actualEndDate}
                   min={actualStartDate || undefined}
                   onChange={(e) => setActualEndDate(e.target.value)}
-                  className="w-full px-3 py-2 text-sm font-mono-num border border-slate-300 rounded-md"
+                  className="w-full px-3 py-2 text-sm font-mono-num bg-black/40 border border-[rgba(242,239,235,0.2)] rounded text-[#f2efeb]"
                 />
               </div>
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200">
+          <div className="flex items-center justify-end gap-3 pt-4 border-t border-[rgba(242,239,235,0.1)]">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 whitespace-nowrap"
+              className="px-4 py-2 text-xs font-medium text-[rgba(242,239,235,0.8)] bg-transparent border border-[rgba(242,239,235,0.2)] rounded hover:bg-white/5 whitespace-nowrap"
             >
               취소
             </button>
@@ -566,7 +563,7 @@ export function AddMemberToProjectModal({
                 (mode === 'vendor' && selectedVendorIds.length === 0) ||
                 (mode === 'custom' && customType === 'vendor' && !customCompany.trim())
               }
-              className="px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 disabled:bg-slate-300 rounded-md whitespace-nowrap"
+              className="px-4 py-2 text-xs font-semibold text-white bg-[#3b82f6] hover:bg-blue-600 disabled:bg-white/10 disabled:text-[rgba(242,239,235,0.3)] rounded whitespace-nowrap shadow-xs"
             >
               프로젝트에 추가
             </button>
