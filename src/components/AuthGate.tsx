@@ -1,11 +1,25 @@
-import { FormEvent, useState } from 'react';
-import { Eye, EyeOff, KeyRound, Lock, ShieldCheck } from 'lucide-react';
+import { FormEvent, useEffect, useState } from 'react';
+import { Eye, EyeOff, KeyRound, Lock, RotateCcw, ShieldCheck } from 'lucide-react';
+import type { AppDatabase, AuthBackupSnapshot } from '../types/trip';
+import { decryptEncryptedMirror, hasEncryptedMirror } from '../utils/localMirror';
+
+export interface AuthSuccessPayload {
+  password: string;
+  authBackup?: AuthBackupSnapshot;
+  recoveredData?: AppDatabase;
+  mirrorKey?: { key: CryptoKey; saltB64: string };
+  restoredFromColdStart?: boolean;
+}
 
 interface AuthGateProps {
   loading: boolean;
   configured: boolean;
   noticeMessage?: string | null;
-  onAuthenticated: (token: string, envOverride: boolean) => void;
+  onAuthenticated: (
+    token: string,
+    envOverride: boolean,
+    payload: AuthSuccessPayload
+  ) => void;
 }
 
 export function AuthGate({
@@ -19,10 +33,94 @@ export function AuthGate({
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [mirrorAvailable, setMirrorAvailable] = useState(() => hasEncryptedMirror());
+  const [skipMirrorRecovery, setSkipMirrorRecovery] = useState(false);
+
+  useEffect(() => {
+    setMirrorAvailable(hasEncryptedMirror());
+    setSkipMirrorRecovery(false);
+  }, [configured]);
+
+  const isRecoveryMode = !configured && mirrorAvailable && !skipMirrorRecovery;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
+
+    if (isRecoveryMode) {
+      if (!password) {
+        setError('기존 접속 비밀번호를 입력해 주세요.');
+        return;
+      }
+
+      setSubmitting(true);
+      try {
+        const decrypted = await decryptEncryptedMirror(password);
+        if (!decrypted) {
+          setError('비밀번호가 일치하지 않습니다.');
+          return;
+        }
+
+        const { snapshot, key, saltB64 } = decrypted;
+
+        if (snapshot.authBackup) {
+          const res = await fetch('/api/auth/recover', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ password, snapshot }),
+          });
+          const data = (await res.json()) as {
+            token?: string;
+            envOverride?: boolean;
+            authBackup?: AuthBackupSnapshot;
+            recoveredData?: AppDatabase;
+            error?: string;
+          };
+          if (!res.ok || !data.token) {
+            setError(data.error || '데이터 및 비밀번호 복원에 실패했습니다.');
+            return;
+          }
+          setPassword('');
+          onAuthenticated(data.token, Boolean(data.envOverride), {
+            password,
+            authBackup: data.authBackup ?? snapshot.authBackup,
+            recoveredData: data.recoveredData ?? snapshot,
+            mirrorKey: { key, saltB64 },
+            restoredFromColdStart: true,
+          });
+          return;
+        }
+
+        const res = await fetch('/api/auth/setup', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password }),
+        });
+        const data = (await res.json()) as {
+          token?: string;
+          envOverride?: boolean;
+          authBackup?: AuthBackupSnapshot;
+          error?: string;
+        };
+        if (!res.ok || !data.token) {
+          setError(data.error || '비밀번호 설정에 실패했습니다.');
+          return;
+        }
+        setPassword('');
+        onAuthenticated(data.token, Boolean(data.envOverride), {
+          password,
+          authBackup: data.authBackup,
+          recoveredData: snapshot,
+          mirrorKey: { key, saltB64 },
+          restoredFromColdStart: true,
+        });
+      } catch {
+        setError('서버와 통신하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
 
     if (!configured) {
       if (password.length < 4) {
@@ -44,15 +142,20 @@ export function AuthGate({
         const data = (await res.json()) as {
           token?: string;
           envOverride?: boolean;
+          authBackup?: AuthBackupSnapshot;
           error?: string;
         };
         if (!res.ok || !data.token) {
           setError(data.error || '비밀번호 설정에 실패했습니다.');
           return;
         }
+        const enteredPassword = password;
         setPassword('');
         setConfirmPassword('');
-        onAuthenticated(data.token, Boolean(data.envOverride));
+        onAuthenticated(data.token, Boolean(data.envOverride), {
+          password: enteredPassword,
+          authBackup: data.authBackup,
+        });
       } catch {
         setError('서버와 통신하지 못했습니다. 잠시 후 다시 시도해 주세요.');
       } finally {
@@ -76,14 +179,26 @@ export function AuthGate({
       const data = (await res.json()) as {
         token?: string;
         envOverride?: boolean;
+        authBackup?: AuthBackupSnapshot;
         error?: string;
       };
       if (!res.ok || !data.token) {
         setError(data.error || '접속에 실패했습니다.');
         return;
       }
+      const enteredPassword = password;
+      const decrypted = mirrorAvailable ? await decryptEncryptedMirror(enteredPassword) : null;
       setPassword('');
-      onAuthenticated(data.token, Boolean(data.envOverride));
+      onAuthenticated(data.token, Boolean(data.envOverride), {
+        password: enteredPassword,
+        authBackup: data.authBackup,
+        ...(decrypted
+          ? {
+              recoveredData: decrypted.snapshot,
+              mirrorKey: { key: decrypted.key, saltB64: decrypted.saltB64 },
+            }
+          : {}),
+      });
     } catch {
       setError('서버와 통신하지 못했습니다. 잠시 후 다시 시도해 주세요.');
     } finally {
@@ -99,12 +214,14 @@ export function AuthGate({
             <div className="w-9 h-9 rounded bg-[#3b82f6] flex items-center justify-center shrink-0">
               {configured ? (
                 <Lock className="w-4 h-4 text-white" />
+              ) : isRecoveryMode ? (
+                <RotateCcw className="w-4 h-4 text-white" />
               ) : (
                 <ShieldCheck className="w-4 h-4 text-white" />
               )}
             </div>
             <div>
-              <div className="font-syne text-sm font-bold tracking-tight text-[#f2efeb]">DSC Pioneer</div>
+              <div className="font-syne text-sm font-bold tracking-tight text-[#f2efeb]">DSC</div>
               <div className="text-xs text-[rgba(242,239,235,0.5)]">해외출장 일정 관리 시스템</div>
             </div>
           </div>
@@ -120,12 +237,18 @@ export function AuthGate({
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
                 <h1 className="text-base font-bold text-[#f2efeb]">
-                  {configured ? '접속 비밀번호 입력' : '최초 접속 비밀번호 설정'}
+                  {configured
+                    ? '접속 비밀번호 입력'
+                    : isRecoveryMode
+                      ? '저장된 데이터·비밀번호 복원 로그인'
+                      : '최초 접속 비밀번호 설정'}
                 </h1>
                 <p className="text-xs text-[rgba(242,239,235,0.6)] mt-1 leading-relaxed">
                   {configured
                     ? '해외출장 일정 및 인원 정보를 조회하려면 접속 비밀번호를 입력해 주세요.'
-                    : '링크 접속 시 사용할 초기 비밀번호를 설정해 주세요. 설정 후에는 사이드바의 [비밀번호 설정]에서 언제든 변경할 수 있습니다.'}
+                    : isRecoveryMode
+                      ? '서버가 절전 후 재시작되었지만 이 브라우저에 암호화된 최신 백업이 보관되어 있습니다. 기존 비밀번호를 입력하면 데이터와 비밀번호가 SQLite에 자동 복원됩니다.'
+                      : '링크 접속 시 사용할 초기 비밀번호를 설정해 주세요. 설정 후에는 사이드바의 [비밀번호 설정]에서 언제든 변경할 수 있습니다.'}
                 </p>
               </div>
 
@@ -149,7 +272,7 @@ export function AuthGate({
                   htmlFor="access-password"
                   className="block text-xs font-semibold text-[rgba(242,239,235,0.8)]"
                 >
-                  {configured ? '비밀번호' : '새 접속 비밀번호 (4자 이상)'}
+                  {configured || isRecoveryMode ? '비밀번호' : '새 접속 비밀번호 (4자 이상)'}
                 </label>
                 <div className="relative">
                   <input
@@ -157,9 +280,13 @@ export function AuthGate({
                     type={showPassword ? 'text' : 'password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder={configured ? '비밀번호 입력' : '사용할 비밀번호 입력'}
+                    placeholder={
+                      configured || isRecoveryMode ? '비밀번호 입력' : '사용할 비밀번호 입력'
+                    }
                     autoFocus
-                    autoComplete={configured ? 'current-password' : 'new-password'}
+                    autoComplete={
+                      configured || isRecoveryMode ? 'current-password' : 'new-password'
+                    }
                     className="w-full rounded border border-[rgba(242,239,235,0.2)] bg-black/40 px-3.5 py-2.5 pr-10 text-sm text-[#f2efeb] placeholder:text-[rgba(242,239,235,0.3)] focus:border-[#3b82f6] focus:outline-none focus:ring-2 focus:ring-[#3b82f6]/20"
                   />
                   <button
@@ -173,7 +300,7 @@ export function AuthGate({
                 </div>
               </div>
 
-              {!configured && (
+              {!configured && !isRecoveryMode && (
                 <div className="space-y-1.5">
                   <label
                     htmlFor="confirm-access-password"
@@ -203,10 +330,31 @@ export function AuthGate({
                   {submitting
                     ? '확인 중...'
                     : configured
-                    ? '접속하기'
-                    : '비밀번호 설정 및 접속'}
+                      ? '접속하기'
+                      : isRecoveryMode
+                        ? '비밀번호 확인 및 데이터 자동 복원'
+                        : '비밀번호 설정 및 접속'}
                 </span>
               </button>
+
+              {!configured && mirrorAvailable && (
+                <div className="pt-1 text-center">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError(null);
+                      setPassword('');
+                      setConfirmPassword('');
+                      setSkipMirrorRecovery((prev) => !prev);
+                    }}
+                    className="text-xs text-[rgba(242,239,235,0.5)] hover:text-[#f2efeb] underline underline-offset-2"
+                  >
+                    {isRecoveryMode
+                      ? '비밀번호를 잊으셨나요? 새 비밀번호로 초기 데이터부터 시작'
+                      : '저장된 암호화 백업으로 기존 비밀번호 복원하기'}
+                  </button>
+                </div>
+              )}
             </form>
           )}
         </div>

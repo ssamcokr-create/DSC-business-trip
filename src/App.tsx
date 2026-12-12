@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Menu, Plus, RotateCcw, AlertTriangle, Save, KeyRound } from 'lucide-react';
 import {
   AppDatabase,
+  AuthBackupSnapshot,
   Project,
   TeamMember,
   TripAssignment,
@@ -9,7 +10,16 @@ import {
   VendorPerson,
   WorkspaceTab,
 } from './types/trip';
-import { generateId } from './utils/dateUtils';
+import {
+  applyAutoStatuses,
+  computeAutoTripStatus,
+  generateId,
+  getAssignmentExtensions,
+  getEffectivePlannedEnd,
+  getEffectivePlannedStart,
+  isBeforePlannedPeriod,
+  isPlannedPeriodExceeded,
+} from './utils/dateUtils';
 import { exportSchedulesToCsv } from './utils/exportCsv';
 import { exportSchedulesToPptx } from './utils/exportPptx';
 import { Sidebar } from './components/Sidebar';
@@ -21,8 +31,9 @@ import { TripAssignmentModal } from './components/TripAssignmentModal';
 import { AddMemberToProjectModal } from './components/AddMemberToProjectModal';
 import { ProjectModal } from './components/ProjectModal';
 import { ExportProjectsModal, ExportFormat } from './components/ExportProjectsModal';
-import { AuthGate } from './components/AuthGate';
+import { AuthGate, AuthSuccessPayload } from './components/AuthGate';
 import { PasswordSettingsModal } from './components/PasswordSettingsModal';
+import { deriveMirrorKey, saveEncryptedMirror } from './utils/localMirror';
 
 interface ConfirmState {
   title: string;
@@ -53,6 +64,10 @@ export default function App() {
   const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [inactivityModalOpen, setInactivityModalOpen] = useState(false);
   const sessionStartTimeRef = useRef<number>(Date.now());
+  const mirrorKeyRef = useRef<{ key: CryptoKey; saltB64: string } | null>(null);
+  const authBackupRef = useRef<AuthBackupSnapshot | null>(null);
+  const pendingSeedRecoveryRef = useRef<AppDatabase | null>(null);
+  const dbRef = useRef<AppDatabase | null>(null);
 
   const [db, setDb] = useState<AppDatabase | null>(null);
   const [loading, setLoading] = useState(false);
@@ -71,6 +86,37 @@ export default function App() {
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
+  useEffect(() => {
+    dbRef.current = db;
+  }, [db]);
+
+  const syncEncryptedMirror = (snapshot: AppDatabase) => {
+    const mk = mirrorKeyRef.current;
+    if (!mk) return;
+    const payload: AppDatabase = authBackupRef.current
+      ? { ...snapshot, authBackup: authBackupRef.current }
+      : snapshot;
+    void saveEncryptedMirror(payload, mk.key, mk.saltB64);
+  };
+
+  const refreshAuthStatus = () => {
+    return fetch('/api/auth/status')
+      .then((res) => res.json())
+      .then((data: { configured?: boolean; envOverride?: boolean }) => {
+        setAuthStatus({
+          loading: false,
+          configured: Boolean(data?.configured),
+          envOverride: Boolean(data?.envOverride),
+        });
+      })
+      .catch(() => {
+        setAuthStatus((prev) => ({
+          ...prev,
+          loading: false,
+        }));
+      });
+  };
+
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => {
@@ -80,6 +126,9 @@ export default function App() {
 
   const lockSession = (message?: string) => {
     authTokenRef.current = null;
+    mirrorKeyRef.current = null;
+    authBackupRef.current = null;
+    pendingSeedRecoveryRef.current = null;
     setAuthToken(null);
     setDb(null);
     setLoading(false);
@@ -87,6 +136,7 @@ export default function App() {
     setConfirmState(null);
     setInactivityModalOpen(false);
     setAuthNotice(message ?? '접속 인증이 만료되었습니다. 비밀번호를 다시 입력해 주세요.');
+    void refreshAuthStatus();
   };
 
   // 15-Minute Inactivity Session Timer
@@ -124,10 +174,22 @@ export default function App() {
         })
         .then((serverData: AppDatabase) => {
           if (serverData && Array.isArray(serverData.projects)) {
+            const synced = applyAutoStatuses(serverData.assignments);
+            const normalizedServer = synced.changed
+              ? { ...serverData, assignments: synced.assignments }
+              : serverData;
             setDb((localDb) => {
-              if (!localDb) return serverData;
-              if (serverData.updatedAt && localDb.updatedAt && serverData.updatedAt !== localDb.updatedAt) {
-                return serverData;
+              if (!localDb) {
+                syncEncryptedMirror(normalizedServer);
+                return normalizedServer;
+              }
+              if (
+                normalizedServer.updatedAt &&
+                localDb.updatedAt &&
+                normalizedServer.updatedAt !== localDb.updatedAt
+              ) {
+                syncEncryptedMirror(normalizedServer);
+                return normalizedServer;
               }
               return localDb;
             });
@@ -138,6 +200,23 @@ export default function App() {
 
     return () => clearInterval(interval);
   }, [authToken, editingAssignment, projectModalOpen, addMemberProject, passwordSettingsOpen]);
+
+  // Periodically check for date rollover to keep planned-date statuses current
+  useEffect(() => {
+    if (!authToken) return;
+    const interval = setInterval(() => {
+      setDb((prev) => {
+        if (!prev) return prev;
+        const synced = applyAutoStatuses(prev.assignments);
+        if (!synced.changed) return prev;
+        const next = { ...prev, assignments: synced.assignments };
+        enqueueSave(next);
+        return next;
+      });
+    }, 60000);
+
+    return () => clearInterval(interval);
+  }, [authToken]);
 
   useEffect(() => {
     let mounted = true;
@@ -184,9 +263,42 @@ export default function App() {
         if (!res.ok) throw new Error('Failed to load');
         return res.json();
       })
-      .then((data: AppDatabase) => {
+      .then((data: AppDatabase & { isSeedState?: boolean }) => {
         if (mounted && data && Array.isArray(data.projects)) {
-          setDb(data);
+          const pendingRecovery = pendingSeedRecoveryRef.current;
+          pendingSeedRecoveryRef.current = null;
+
+          if (data.isSeedState && pendingRecovery) {
+            const synced = applyAutoStatuses(pendingRecovery.assignments);
+            const restoredDb: AppDatabase = {
+              teamMembers: pendingRecovery.teamMembers,
+              vendors: pendingRecovery.vendors,
+              projects: pendingRecovery.projects,
+              assignments: synced.assignments,
+              updatedAt: pendingRecovery.updatedAt || new Date().toISOString(),
+            };
+            dbRef.current = restoredDb;
+            setDb(restoredDb);
+            enqueueSave(restoredDb);
+            syncEncryptedMirror(restoredDb);
+            showToast('서버 재시작으로 초기화된 SQLite에 최신 데이터가 자동 복원되었습니다.');
+            return;
+          }
+
+          const synced = applyAutoStatuses(data.assignments);
+          const cleanData: AppDatabase = {
+            teamMembers: data.teamMembers,
+            vendors: data.vendors,
+            projects: data.projects,
+            assignments: synced.assignments,
+            updatedAt: data.updatedAt,
+          };
+          dbRef.current = cleanData;
+          setDb(cleanData);
+          syncEncryptedMirror(cleanData);
+          if (synced.changed) {
+            enqueueSave(cleanData);
+          }
         }
       })
       .catch((err: Error) => {
@@ -228,6 +340,12 @@ export default function App() {
         if (!res.ok) {
           throw new Error('Save failed');
         }
+        const savedData = (await res.json()) as AppDatabase;
+        if (savedData && Array.isArray(savedData.projects)) {
+          syncEncryptedMirror(savedData);
+        } else {
+          syncEncryptedMirror(snapshot);
+        }
         if (notifyOnSuccess) {
           showToast('SQLite 데이터베이스에 저장되었습니다.');
         }
@@ -240,7 +358,11 @@ export default function App() {
   const persistDb = (updater: (prev: AppDatabase) => AppDatabase) => {
     setDb((prev) => {
       if (!prev) return prev;
-      const next = updater(prev);
+      const updated = updater(prev);
+      const synced = applyAutoStatuses(updated.assignments);
+      const next = synced.changed
+        ? { ...updated, assignments: synced.assignments }
+        : updated;
       enqueueSave(next);
       return next;
     });
@@ -275,7 +397,7 @@ export default function App() {
       a.click();
       a.remove();
       window.URL.revokeObjectURL(url);
-      showToast('모든 데이터가 JSON 백업 파일로 다운로드되었습니다.');
+      showToast('모든 데이터와 암호화된 비밀번호가 JSON 백업 파일로 다운로드되었습니다.');
     } catch {
       showToast('백업 파일 다운로드 중 오류가 발생했습니다.');
     }
@@ -315,9 +437,44 @@ export default function App() {
         return;
       }
       if (!res.ok) throw new Error('Upload failed');
-      const savedData = (await res.json()) as AppDatabase;
-      setDb(savedData);
-      showToast('백업 파일이 성공적으로 복원되어 SQLite에 저장되었습니다.');
+      const result = (await res.json()) as AppDatabase & {
+        refreshedToken?: string;
+        authRestored?: boolean;
+      };
+      if (result.refreshedToken) {
+        authTokenRef.current = result.refreshedToken;
+        setAuthToken(result.refreshedToken);
+      }
+      const synced = applyAutoStatuses(result.assignments);
+      const normalizedBackup: AppDatabase = {
+        teamMembers: result.teamMembers,
+        vendors: result.vendors,
+        projects: result.projects,
+        assignments: synced.assignments,
+        updatedAt: result.updatedAt,
+      };
+      setDb(normalizedBackup);
+      if (result.authRestored) {
+        // After backup upload restores auth on server, keep local authBackup in sync if available
+        const backupRes = await fetch('/api/backup/download', {
+          headers: { Authorization: `Bearer ${authTokenRef.current || token}` },
+        });
+        if (backupRes.ok) {
+          const fullSnap = (await backupRes.json()) as AppDatabase;
+          if (fullSnap.authBackup) {
+            authBackupRef.current = fullSnap.authBackup;
+          }
+        }
+      }
+      syncEncryptedMirror(normalizedBackup);
+      if (synced.changed) {
+        enqueueSave(normalizedBackup);
+      }
+      showToast(
+        result.authRestored
+          ? '백업 파일(데이터 및 암호화된 비밀번호)이 복원되어 SQLite에 저장되었습니다.'
+          : '백업 파일이 성공적으로 복원되어 SQLite에 저장되었습니다.'
+      );
     } catch {
       showToast('백업 파일 업로드 및 복원 중 오류가 발생했습니다.');
     }
@@ -349,12 +506,60 @@ export default function App() {
 
   // Assignment handlers
   const handleSaveAssignment = (updated: TripAssignment) => {
+    const extList = getAssignmentExtensions(updated);
+    const effectiveStart = getEffectivePlannedStart(
+      updated.plannedStartDate,
+      updated.extendedStartDate,
+      extList
+    );
+    const effectiveEnd = getEffectivePlannedEnd(
+      updated.plannedEndDate,
+      updated.extendedStartDate,
+      updated.extendedEndDate,
+      extList
+    );
+    const isBefore = isBeforePlannedPeriod(effectiveStart);
+    const shouldAutoFillActual =
+      !isBefore &&
+      !updated.actualStartDate &&
+      !updated.actualEndDate &&
+      Boolean(effectiveStart || effectiveEnd) &&
+      isPlannedPeriodExceeded(effectiveEnd);
+    const actualStartDate = isBefore
+      ? ''
+      : shouldAutoFillActual
+        ? effectiveStart
+        : updated.actualStartDate;
+    const actualEndDate = isBefore
+      ? ''
+      : shouldAutoFillActual
+        ? effectiveEnd
+        : updated.actualEndDate;
+
+    const syncedUpdated: TripAssignment = {
+      ...updated,
+      extensions: extList,
+      extendedStartDate: extList[0]?.startDate || '',
+      extendedEndDate: extList[0]?.endDate || '',
+      actualStartDate,
+      actualEndDate,
+      actualHeadcount: actualStartDate || actualEndDate ? 1 : 0,
+      status: computeAutoTripStatus(
+        updated.plannedStartDate,
+        updated.plannedEndDate,
+        updated.status,
+        new Date(),
+        updated.extendedStartDate,
+        updated.extendedEndDate,
+        extList
+      ),
+    };
     persistDb((prev) => ({
       ...prev,
-      assignments: prev.assignments.map((a) => (a.id === updated.id ? updated : a)),
+      assignments: prev.assignments.map((a) => (a.id === syncedUpdated.id ? syncedUpdated : a)),
     }));
     setEditingAssignment(null);
-    showToast(`${updated.name}님의 출장 일정이 저장되었습니다.`);
+    showToast(`${syncedUpdated.name}님의 출장 일정이 저장되었습니다.`);
   };
 
   const handleCopyAssignment = (row: TripAssignment) => {
@@ -622,7 +827,9 @@ export default function App() {
             return r.json();
           })
           .then((data: AppDatabase) => {
+            dbRef.current = data;
             setDb(data);
+            syncEncryptedMirror(data);
             showToast('초기 데이터로 복원되었습니다.');
           })
           .catch((err: Error) => {
@@ -650,12 +857,36 @@ export default function App() {
         loading={authStatus.loading}
         configured={authStatus.configured}
         noticeMessage={authNotice}
-        onAuthenticated={(token, envOverride) => {
+        onAuthenticated={(token, envOverride, payload: AuthSuccessPayload) => {
           authTokenRef.current = token;
+          authBackupRef.current = payload.authBackup ?? null;
+          pendingSeedRecoveryRef.current =
+            !payload.restoredFromColdStart && payload.recoveredData
+              ? payload.recoveredData
+              : payload.restoredFromColdStart && !payload.authBackup && payload.recoveredData
+                ? payload.recoveredData
+                : null;
+
+          if (payload.mirrorKey) {
+            mirrorKeyRef.current = payload.mirrorKey;
+          } else if (payload.password) {
+            mirrorKeyRef.current = null;
+            void deriveMirrorKey(payload.password).then((derived) => {
+              if (!derived) return;
+              mirrorKeyRef.current = derived;
+              if (dbRef.current) {
+                syncEncryptedMirror(dbRef.current);
+              }
+            });
+          }
+
           setAuthToken(token);
           setAuthNotice(null);
           setAuthStatus({ loading: false, configured: true, envOverride });
           setLoading(true);
+          if (payload.restoredFromColdStart) {
+            showToast('서버 재시작 후 저장된 데이터와 비밀번호가 SQLite에 자동 복원되었습니다.');
+          }
         }}
       />
     );
@@ -837,6 +1068,8 @@ export default function App() {
       <TripAssignmentModal
         assignment={editingAssignment}
         project={editingProjectObj}
+        teamMembers={currentDb.teamMembers}
+        vendors={currentDb.vendors}
         onClose={() => setEditingAssignment(null)}
         onSave={handleSaveAssignment}
       />
@@ -888,10 +1121,18 @@ export default function App() {
         authToken={authToken}
         envOverride={authStatus.envOverride}
         onClose={() => setPasswordSettingsOpen(false)}
-        onTokenUpdated={(newToken) => {
+        onTokenUpdated={(newToken, newPassword, newAuthBackup) => {
           authTokenRef.current = newToken;
+          authBackupRef.current = newAuthBackup ?? null;
           setAuthToken(newToken);
-          showToast('접속 비밀번호가 변경되었습니다.');
+          void deriveMirrorKey(newPassword).then((derived) => {
+            if (!derived) return;
+            mirrorKeyRef.current = derived;
+            if (dbRef.current) {
+              syncEncryptedMirror(dbRef.current);
+            }
+          });
+          showToast('접속 비밀번호가 변경되었으며 자동 복원 백업도 갱신되었습니다.');
         }}
         onLockScreen={() =>
           lockSession('화면이 잠겼습니다. 다시 접속하려면 비밀번호를 입력해 주세요.')

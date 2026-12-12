@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import Database from 'better-sqlite3';
 import fs from 'fs';
 import path from 'path';
@@ -5,10 +6,12 @@ import { fileURLToPath } from 'url';
 import { INITIAL_SEED_DATA } from '../src/data/seedData';
 import type {
   AppDatabase,
+  AuthBackupSnapshot,
   PersonType,
   Project,
   TeamMember,
   TripAssignment,
+  TripExtension,
   TripStatus,
   VendorPerson,
 } from '../src/types/trip';
@@ -18,7 +21,30 @@ const __dirname = path.dirname(__filename);
 
 const DATA_DIR = path.resolve(__dirname, '..', 'data');
 const DB_FILE = path.resolve(DATA_DIR, 'dsc-trips.sqlite');
+const AUTO_BACKUP_JSON_FILE = path.resolve(DATA_DIR, 'dsc-trips-backup.json');
 const LEGACY_JSON_FILE = path.resolve(DATA_DIR, 'dsc-trips.json');
+
+function assertInsideDataDir(targetPath: string): string {
+  const resolved = path.resolve(targetPath);
+  if (!resolved.startsWith(DATA_DIR + path.sep)) {
+    throw new Error('Invalid storage path outside data directory');
+  }
+  return resolved;
+}
+
+export function isValidAuthBackup(raw: unknown): raw is AuthBackupSnapshot {
+  if (!raw || typeof raw !== 'object') return false;
+  const candidate = raw as Partial<AuthBackupSnapshot>;
+  return (
+    typeof candidate.passwordHash === 'string' &&
+    /^[0-9a-f]{128}$/i.test(candidate.passwordHash) &&
+    typeof candidate.passwordSalt === 'string' &&
+    /^[0-9a-f]{16,64}$/i.test(candidate.passwordSalt) &&
+    typeof candidate.tokenVersion === 'number' &&
+    Number.isInteger(candidate.tokenVersion) &&
+    candidate.tokenVersion >= 1
+  );
+}
 
 let dbInstance: Database.Database | null = null;
 
@@ -84,6 +110,9 @@ function getDb(): Database.Database {
       actual_headcount INTEGER NOT NULL,
       planned_start_date TEXT NOT NULL,
       planned_end_date TEXT NOT NULL,
+      extended_start_date TEXT NOT NULL DEFAULT '',
+      extended_end_date TEXT NOT NULL DEFAULT '',
+      extensions_json TEXT NOT NULL DEFAULT '[]',
       actual_start_date TEXT NOT NULL,
       actual_end_date TEXT NOT NULL,
       status TEXT NOT NULL,
@@ -99,9 +128,112 @@ function getDb(): Database.Database {
     );
   `);
 
+  const assignmentCols = db
+    .prepare('PRAGMA table_info(assignments)')
+    .all() as Array<{ name: string }>;
+  const colNames = new Set(assignmentCols.map((c) => c.name));
+  if (!colNames.has('extended_start_date')) {
+    db.exec("ALTER TABLE assignments ADD COLUMN extended_start_date TEXT NOT NULL DEFAULT ''");
+  }
+  if (!colNames.has('extended_end_date')) {
+    db.exec("ALTER TABLE assignments ADD COLUMN extended_end_date TEXT NOT NULL DEFAULT ''");
+  }
+  if (!colNames.has('extensions_json')) {
+    db.exec("ALTER TABLE assignments ADD COLUMN extensions_json TEXT NOT NULL DEFAULT '[]'");
+  }
+
   dbInstance = db;
   ensureSeeded(db);
   return db;
+}
+
+function readBackupJsonFile(filePath: string): AppDatabase | null {
+  const safePath = assertInsideDataDir(filePath);
+  if (!fs.existsSync(safePath)) return null;
+  try {
+    const raw = fs.readFileSync(safePath, 'utf-8');
+    const parsed = JSON.parse(raw) as AppDatabase;
+    if (
+      parsed &&
+      Array.isArray(parsed.teamMembers) &&
+      Array.isArray(parsed.vendors) &&
+      Array.isArray(parsed.projects) &&
+      Array.isArray(parsed.assignments)
+    ) {
+      return parsed;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function writeBackupSnapshotFile(db: Database.Database) {
+  try {
+    const data = readDatabaseSnapshotFromDb(db);
+    const authConfig = getAuthConfigFromDb(db);
+    const payload: AppDatabase =
+      authConfig.hasStoredPassword && authConfig.passwordHash && authConfig.passwordSalt
+        ? {
+            ...data,
+            authBackup: {
+              passwordHash: authConfig.passwordHash,
+              passwordSalt: authConfig.passwordSalt,
+              tokenVersion: authConfig.tokenVersion,
+            },
+          }
+        : data;
+
+    const safeTarget = assertInsideDataDir(AUTO_BACKUP_JSON_FILE);
+    const safeTmp = assertInsideDataDir(`${AUTO_BACKUP_JSON_FILE}.tmp`);
+    fs.writeFileSync(safeTmp, JSON.stringify(payload, null, 2), 'utf-8');
+    fs.renameSync(safeTmp, safeTarget);
+  } catch (error) {
+    console.error('Auto backup snapshot write warning:', error);
+  }
+}
+
+function ensureAuthRecoveredOrSeeded(db: Database.Database) {
+  const existing = db
+    .prepare("SELECT value FROM app_meta WHERE key = 'access_password_hash'")
+    .get() as { value: string } | undefined;
+
+  if (existing?.value) return;
+
+  const upsertMeta = db.prepare(`
+    INSERT INTO app_meta (key, value) VALUES (?, ?)
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value
+  `);
+
+  const autoBackup = readBackupJsonFile(AUTO_BACKUP_JSON_FILE);
+  const legacyBackup = autoBackup ? null : readBackupJsonFile(LEGACY_JSON_FILE);
+  const candidateAuth = autoBackup?.authBackup ?? legacyBackup?.authBackup;
+
+  if (isValidAuthBackup(candidateAuth)) {
+    const applyRecovered = db.transaction(() => {
+      upsertMeta.run('access_password_hash', candidateAuth.passwordHash);
+      upsertMeta.run('access_password_salt', candidateAuth.passwordSalt);
+      upsertMeta.run('auth_token_version', String(candidateAuth.tokenVersion));
+    });
+    applyRecovered();
+    return;
+  }
+
+  const defaultPasscode = process.env.DEFAULT_ACCESS_PASSCODE?.trim() || '';
+  if (defaultPasscode.length >= 4 && defaultPasscode.length <= 100) {
+    const salt = crypto.randomBytes(16).toString('hex');
+    const hash = crypto.scryptSync(defaultPasscode, salt, 64).toString('hex');
+    const applyDefault = db.transaction(() => {
+      const checkAgain = db
+        .prepare("SELECT value FROM app_meta WHERE key = 'access_password_hash'")
+        .get() as { value: string } | undefined;
+      if (checkAgain?.value) return;
+      upsertMeta.run('access_password_hash', hash);
+      upsertMeta.run('access_password_salt', salt);
+      upsertMeta.run('auth_token_version', '1');
+    });
+    applyDefault();
+  }
 }
 
 function ensureSeeded(db: Database.Database) {
@@ -109,32 +241,64 @@ function ensureSeeded(db: Database.Database) {
     .prepare("SELECT value FROM app_meta WHERE key = 'seeded'")
     .get() as { value: string } | undefined;
 
-  if (seededRow?.value === '1') return;
+  if (seededRow?.value !== '1') {
+    const restoredBackup =
+      readBackupJsonFile(AUTO_BACKUP_JSON_FILE) ?? readBackupJsonFile(LEGACY_JSON_FILE);
+    const initialData: AppDatabase = restoredBackup ?? INITIAL_SEED_DATA;
 
-  let initialData: AppDatabase = INITIAL_SEED_DATA;
+    writeAllToSqlite(db, initialData, false);
 
-  if (fs.existsSync(LEGACY_JSON_FILE)) {
-    try {
-      const raw = fs.readFileSync(LEGACY_JSON_FILE, 'utf-8');
-      const parsed = JSON.parse(raw) as AppDatabase;
-      if (
-        parsed &&
-        Array.isArray(parsed.teamMembers) &&
-        Array.isArray(parsed.vendors) &&
-        Array.isArray(parsed.projects) &&
-        Array.isArray(parsed.assignments)
-      ) {
-        initialData = parsed;
-      }
-    } catch {
-      initialData = INITIAL_SEED_DATA;
+    if (restoredBackup && isValidAuthBackup(restoredBackup.authBackup)) {
+      const auth = restoredBackup.authBackup;
+      const upsertMeta = db.prepare(`
+        INSERT INTO app_meta (key, value) VALUES (?, ?)
+        ON CONFLICT(key) DO UPDATE SET value = excluded.value
+      `);
+      db.transaction(() => {
+        upsertMeta.run('access_password_hash', auth.passwordHash);
+        upsertMeta.run('access_password_salt', auth.passwordSalt);
+        upsertMeta.run('auth_token_version', String(auth.tokenVersion));
+        upsertMeta.run('user_modified', '1');
+      })();
+    } else if (restoredBackup) {
+      db.prepare(`
+        INSERT INTO app_meta (key, value) VALUES ('user_modified', '1')
+        ON CONFLICT(key) DO UPDATE SET value = excluded.value
+      `).run();
+    } else {
+      db.prepare(`
+        INSERT INTO app_meta (key, value) VALUES ('user_modified', '0')
+        ON CONFLICT(key) DO UPDATE SET value = excluded.value
+      `).run();
     }
   }
 
-  writeAllToSqlite(db, initialData);
+  ensureAuthRecoveredOrSeeded(db);
+
+  const userModRow = db
+    .prepare("SELECT value FROM app_meta WHERE key = 'user_modified'")
+    .get() as { value: string } | undefined;
+  if (!userModRow) {
+    const authExists = db
+      .prepare("SELECT value FROM app_meta WHERE key = 'access_password_hash'")
+      .get() as { value: string } | undefined;
+    db.prepare(`
+      INSERT INTO app_meta (key, value) VALUES ('user_modified', ?)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value
+    `).run(authExists?.value ? '1' : '0');
+  }
+
+  if (!fs.existsSync(assertInsideDataDir(AUTO_BACKUP_JSON_FILE))) {
+    writeBackupSnapshotFile(db);
+  }
 }
 
-function writeAllToSqlite(db: Database.Database, data: AppDatabase): AppDatabase {
+function writeAllToSqlite(
+  db: Database.Database,
+  data: AppDatabase,
+  syncBackupSnapshot = true,
+  markUserModified = false
+): AppDatabase {
   const updatedAt = new Date().toISOString();
 
   const clearStmt = [
@@ -163,11 +327,12 @@ function writeAllToSqlite(db: Database.Database, data: AppDatabase): AppDatabase
     INSERT INTO assignments (
       id, sort_order, project_id, person_type, team_member_id, vendor_person_id,
       company, name, task, planned_headcount, actual_headcount,
-      planned_start_date, planned_end_date, actual_start_date, actual_end_date,
+      planned_start_date, planned_end_date, extended_start_date, extended_end_date,
+      extensions_json, actual_start_date, actual_end_date,
       status, cost_meal, cost_lodging, cost_rental, jig,
       eq_co2, eq_spot, eq_laser, eq_assembly_inspection, note
     )
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
   const upsertMeta = db.prepare(`
@@ -218,6 +383,21 @@ function writeAllToSqlite(db: Database.Database, data: AppDatabase): AppDatabase
     });
 
     payload.assignments.forEach((a, index) => {
+      const normalizedExtensions: TripExtension[] = Array.isArray(a.extensions)
+        ? a.extensions.map((ext) => ({
+            startDate: String(ext?.startDate ?? ''),
+            endDate: String(ext?.endDate ?? ''),
+          }))
+        : a.extendedStartDate || a.extendedEndDate
+          ? [
+              {
+                startDate: String(a.extendedStartDate ?? ''),
+                endDate: String(a.extendedEndDate ?? ''),
+              },
+            ]
+          : [];
+      const firstExt = normalizedExtensions[0];
+
       insertAssignment.run(
         String(a.id),
         index,
@@ -232,6 +412,9 @@ function writeAllToSqlite(db: Database.Database, data: AppDatabase): AppDatabase
         Number(a.actualHeadcount) || 0,
         String(a.plannedStartDate ?? ''),
         String(a.plannedEndDate ?? ''),
+        String(firstExt?.startDate ?? a.extendedStartDate ?? ''),
+        String(firstExt?.endDate ?? a.extendedEndDate ?? ''),
+        JSON.stringify(normalizedExtensions),
         String(a.actualStartDate ?? ''),
         String(a.actualEndDate ?? ''),
         String(a.status ?? '준비중'),
@@ -249,18 +432,27 @@ function writeAllToSqlite(db: Database.Database, data: AppDatabase): AppDatabase
 
     upsertMeta.run('seeded', '1');
     upsertMeta.run('updated_at', updatedAt);
+    if (markUserModified) {
+      upsertMeta.run('user_modified', '1');
+    }
   });
 
   runTransaction(data);
 
+  if (syncBackupSnapshot) {
+    writeBackupSnapshotFile(db);
+  }
+
   return {
-    ...data,
+    teamMembers: data.teamMembers,
+    vendors: data.vendors,
+    projects: data.projects,
+    assignments: data.assignments,
     updatedAt,
   };
 }
 
-export function loadDatabaseFromSqlite(): AppDatabase {
-  const db = getDb();
+function readDatabaseSnapshotFromDb(db: Database.Database): AppDatabase {
 
   const teamRows = db
     .prepare('SELECT * FROM team_members ORDER BY sort_order ASC')
@@ -312,6 +504,9 @@ export function loadDatabaseFromSqlite(): AppDatabase {
     actual_headcount: number;
     planned_start_date: string;
     planned_end_date: string;
+    extended_start_date?: string;
+    extended_end_date?: string;
+    extensions_json?: string;
     actual_start_date: string;
     actual_end_date: string;
     status: string;
@@ -359,21 +554,50 @@ export function loadDatabaseFromSqlite(): AppDatabase {
     order: r.sort_order,
   }));
 
-  const assignments: TripAssignment[] = assignmentRows.map((r) => ({
-    id: r.id,
-    projectId: r.project_id,
-    personType: r.person_type === 'internal' ? ('internal' as PersonType) : ('vendor' as PersonType),
-    ...(r.team_member_id ? { teamMemberId: r.team_member_id } : {}),
-    ...(r.vendor_person_id ? { vendorPersonId: r.vendor_person_id } : {}),
-    company: r.company,
-    name: r.name,
-    task: r.task,
-    plannedHeadcount: r.planned_headcount,
-    actualHeadcount: r.actual_headcount,
-    plannedStartDate: r.planned_start_date,
-    plannedEndDate: r.planned_end_date,
-    actualStartDate: r.actual_start_date,
-    actualEndDate: r.actual_end_date,
+  const assignments: TripAssignment[] = assignmentRows.map((r) => {
+    let parsedExtensions: TripExtension[] = [];
+    if (r.extensions_json) {
+      try {
+        const raw = JSON.parse(r.extensions_json);
+        if (Array.isArray(raw)) {
+          parsedExtensions = raw
+            .filter((item): item is Partial<TripExtension> => Boolean(item && typeof item === 'object'))
+            .map((item) => ({
+              startDate: String(item.startDate ?? ''),
+              endDate: String(item.endDate ?? ''),
+            }));
+        }
+      } catch {
+        parsedExtensions = [];
+      }
+    }
+    if (parsedExtensions.length === 0 && (r.extended_start_date || r.extended_end_date)) {
+      parsedExtensions = [
+        {
+          startDate: r.extended_start_date || '',
+          endDate: r.extended_end_date || '',
+        },
+      ];
+    }
+
+    return {
+      id: r.id,
+      projectId: r.project_id,
+      personType: r.person_type === 'internal' ? ('internal' as PersonType) : ('vendor' as PersonType),
+      ...(r.team_member_id ? { teamMemberId: r.team_member_id } : {}),
+      ...(r.vendor_person_id ? { vendorPersonId: r.vendor_person_id } : {}),
+      company: r.company,
+      name: r.name,
+      task: r.task,
+      plannedHeadcount: r.planned_headcount,
+      actualHeadcount: r.actual_headcount,
+      plannedStartDate: r.planned_start_date,
+      plannedEndDate: r.planned_end_date,
+      ...(r.extended_start_date ? { extendedStartDate: r.extended_start_date } : {}),
+      ...(r.extended_end_date ? { extendedEndDate: r.extended_end_date } : {}),
+      ...(parsedExtensions.length > 0 ? { extensions: parsedExtensions } : {}),
+      actualStartDate: r.actual_start_date,
+      actualEndDate: r.actual_end_date,
     status: (r.status === '출장중' || r.status === '완료' ? r.status : '준비중') as TripStatus,
     costs: {
       meal: r.cost_meal,
@@ -387,8 +611,9 @@ export function loadDatabaseFromSqlite(): AppDatabase {
       laser: r.eq_laser,
       assemblyInspection: r.eq_assembly_inspection,
     },
-    note: r.note,
-  }));
+      note: r.note,
+    };
+  });
 
   return {
     teamMembers,
@@ -399,14 +624,72 @@ export function loadDatabaseFromSqlite(): AppDatabase {
   };
 }
 
+export function loadDatabaseFromSqlite(): AppDatabase {
+  const db = getDb();
+  return readDatabaseSnapshotFromDb(db);
+}
+
+export function getBackupSnapshot(): AppDatabase {
+  const db = getDb();
+  const data = readDatabaseSnapshotFromDb(db);
+  const auth = getAuthConfigFromDb(db);
+  if (auth.hasStoredPassword && auth.passwordHash && auth.passwordSalt) {
+    return {
+      ...data,
+      authBackup: {
+        passwordHash: auth.passwordHash,
+        passwordSalt: auth.passwordSalt,
+        tokenVersion: auth.tokenVersion,
+      },
+    };
+  }
+  return data;
+}
+
 export function saveDatabaseToSqlite(data: AppDatabase): AppDatabase {
   const db = getDb();
-  return writeAllToSqlite(db, data);
+  return writeAllToSqlite(db, data, true, true);
 }
 
 export function resetDatabaseToSeed(): AppDatabase {
   const db = getDb();
-  return writeAllToSqlite(db, INITIAL_SEED_DATA);
+  return writeAllToSqlite(db, INITIAL_SEED_DATA, true, true);
+}
+
+export function isDatabaseUserModified(): boolean {
+  const db = getDb();
+  const row = db
+    .prepare("SELECT value FROM app_meta WHERE key = 'user_modified'")
+    .get() as { value: string } | undefined;
+  return row?.value === '1';
+}
+
+export function recoverDatabaseSnapshot(
+  data: AppDatabase,
+  authBackup: AuthBackupSnapshot
+): { saved: AppDatabase; tokenVersion: number } | null {
+  const db = getDb();
+  const existing = getAuthConfigFromDb(db);
+  if (existing.hasStoredPassword) {
+    return null;
+  }
+
+  const saved = writeAllToSqlite(db, data, false, true);
+  const tokenVersion = Math.max(1, Number(authBackup.tokenVersion) || 1);
+  const upsertMeta = db.prepare(`
+    INSERT INTO app_meta (key, value) VALUES (?, ?)
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value
+  `);
+
+  db.transaction(() => {
+    upsertMeta.run('access_password_hash', authBackup.passwordHash);
+    upsertMeta.run('access_password_salt', authBackup.passwordSalt);
+    upsertMeta.run('auth_token_version', String(tokenVersion));
+    upsertMeta.run('user_modified', '1');
+  })();
+
+  writeBackupSnapshotFile(db);
+  return { saved, tokenVersion };
 }
 
 export interface AuthConfigRecord {
@@ -416,8 +699,7 @@ export interface AuthConfigRecord {
   tokenVersion: number;
 }
 
-export function getAuthConfig(): AuthConfigRecord {
-  const db = getDb();
+function getAuthConfigFromDb(db: Database.Database): AuthConfigRecord {
   const rows = db
     .prepare(
       "SELECT key, value FROM app_meta WHERE key IN ('access_password_hash', 'access_password_salt', 'auth_token_version')"
@@ -435,6 +717,11 @@ export function getAuthConfig(): AuthConfigRecord {
     passwordSalt,
     tokenVersion: Number.isFinite(parsedVersion) && parsedVersion > 0 ? parsedVersion : 1,
   };
+}
+
+export function getAuthConfig(): AuthConfigRecord {
+  const db = getDb();
+  return getAuthConfigFromDb(db);
 }
 
 export function claimInitialPassword(hash: string, salt: string): boolean {
@@ -455,10 +742,15 @@ export function claimInitialPassword(hash: string, salt: string): boolean {
     upsertMeta.run('access_password_hash', hash);
     upsertMeta.run('access_password_salt', salt);
     upsertMeta.run('auth_token_version', '1');
+    upsertMeta.run('user_modified', '1');
     return true;
   });
 
-  return runClaim();
+  const claimed = runClaim();
+  if (claimed) {
+    writeBackupSnapshotFile(db);
+  }
+  return claimed;
 }
 
 export function updateAccessPassword(hash: string, salt: string): number {
@@ -478,9 +770,43 @@ export function updateAccessPassword(hash: string, salt: string): number {
     upsertMeta.run('access_password_hash', hash);
     upsertMeta.run('access_password_salt', salt);
     upsertMeta.run('auth_token_version', String(nextVersion));
+    upsertMeta.run('user_modified', '1');
     return nextVersion;
   });
 
-  return runUpdate();
+  const nextVersion = runUpdate();
+  writeBackupSnapshotFile(db);
+  return nextVersion;
+}
+
+export function restoreAuthBackup(
+  passwordHash: string,
+  passwordSalt: string,
+  importedVersion: number
+): number {
+  const db = getDb();
+  const selectVersion = db.prepare(
+    "SELECT value FROM app_meta WHERE key = 'auth_token_version'"
+  );
+  const upsertMeta = db.prepare(`
+    INSERT INTO app_meta (key, value) VALUES (?, ?)
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value
+  `);
+
+  const runRestore = db.transaction(() => {
+    const row = selectVersion.get() as { value: string } | undefined;
+    const current = Number.parseInt(row?.value ?? '1', 10);
+    const safeCurrent = Number.isFinite(current) && current > 0 ? current : 1;
+    const nextVersion = Math.max(safeCurrent + 1, importedVersion);
+    upsertMeta.run('access_password_hash', passwordHash);
+    upsertMeta.run('access_password_salt', passwordSalt);
+    upsertMeta.run('auth_token_version', String(nextVersion));
+    upsertMeta.run('user_modified', '1');
+    return nextVersion;
+  });
+
+  const nextVersion = runRestore();
+  writeBackupSnapshotFile(db);
+  return nextVersion;
 }
 

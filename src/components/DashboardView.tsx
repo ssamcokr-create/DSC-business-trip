@@ -2,8 +2,10 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Calendar, ArrowUpRight, Search, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Project, TeamMember, TripAssignment, TripStatus } from '../types/trip';
 import {
+  calculatePlannedDaysWithExtension,
   calculateTripDays,
   formatDateRangeCompact,
+  getAssignmentExtensions,
   parseLocalDate,
 } from '../utils/dateUtils';
 import { StatusCell } from './StatusCell';
@@ -71,7 +73,13 @@ export function DashboardView({
     for (const a of filteredAssignments) {
       plannedHeadcount += a.plannedHeadcount;
       actualHeadcount += a.actualHeadcount;
-      const pDays = calculateTripDays(a.plannedStartDate, a.plannedEndDate);
+      const pDays = calculatePlannedDaysWithExtension(
+        a.plannedStartDate,
+        a.plannedEndDate,
+        a.extendedStartDate,
+        a.extendedEndDate,
+        getAssignmentExtensions(a)
+      );
       const aDays = calculateTripDays(a.actualStartDate, a.actualEndDate);
       plannedDays += pDays;
       actualDays += aDays;
@@ -115,7 +123,13 @@ export function DashboardView({
       let hasCompleted = false;
 
       for (const t of memberTrips) {
-        plannedDays += calculateTripDays(t.plannedStartDate, t.plannedEndDate);
+        plannedDays += calculatePlannedDaysWithExtension(
+          t.plannedStartDate,
+          t.plannedEndDate,
+          t.extendedStartDate,
+          t.extendedEndDate,
+          getAssignmentExtensions(t)
+        );
         actualDays += calculateTripDays(t.actualStartDate, t.actualEndDate);
         if (t.status === '출장중') hasActive = true;
         else if (t.status === '준비중') hasPreparing = true;
@@ -191,7 +205,13 @@ export function DashboardView({
             trip,
             project: projectMap.get(trip.projectId) || null,
             status: trip.status,
-            plannedDays: calculateTripDays(trip.plannedStartDate, trip.plannedEndDate),
+            plannedDays: calculatePlannedDaysWithExtension(
+              trip.plannedStartDate,
+              trip.plannedEndDate,
+              trip.extendedStartDate,
+              trip.extendedEndDate,
+              getAssignmentExtensions(trip)
+            ),
             actualDays: calculateTripDays(trip.actualStartDate, trip.actualEndDate),
             isFirstForMember: idx === 0,
             memberTripCount: sortedTrips.length,
@@ -252,7 +272,13 @@ export function DashboardView({
       if (a.status === '출장중') entry.activeCount += 1;
       if (a.status === '준비중') entry.preparingCount += 1;
       if (a.status === '완료') entry.completedCount += 1;
-      entry.plannedDays += calculateTripDays(a.plannedStartDate, a.plannedEndDate);
+      entry.plannedDays += calculatePlannedDaysWithExtension(
+        a.plannedStartDate,
+        a.plannedEndDate,
+        a.extendedStartDate,
+        a.extendedEndDate,
+        getAssignmentExtensions(a)
+      );
       map.set(key, entry);
     }
 
@@ -266,7 +292,14 @@ export function DashboardView({
     let maxYear = 2027;
 
     for (const a of filteredAssignments) {
-      for (const dStr of [a.plannedStartDate, a.plannedEndDate, a.actualStartDate, a.actualEndDate]) {
+      const extDates = getAssignmentExtensions(a).flatMap((e) => [e.startDate, e.endDate]);
+      for (const dStr of [
+        a.plannedStartDate,
+        a.plannedEndDate,
+        ...extDates,
+        a.actualStartDate,
+        a.actualEndDate,
+      ]) {
         const d = parseLocalDate(dStr);
         if (d) {
           if (d.getFullYear() < minYear) minYear = d.getFullYear();
@@ -596,9 +629,23 @@ export function DashboardView({
                           )}
                         </td>
                         <td className="py-3 px-4 font-mono-num text-xs text-[rgba(242,239,235,0.8)] whitespace-nowrap">
-                          {trip
-                            ? formatDateRangeCompact(trip.plannedStartDate, trip.plannedEndDate)
-                            : '-'}
+                          {trip ? (
+                            <>
+                              <div>
+                                {formatDateRangeCompact(trip.plannedStartDate, trip.plannedEndDate)}
+                              </div>
+                              {getAssignmentExtensions(trip)
+                                .filter((ext) => ext.startDate || ext.endDate)
+                                .map((ext, extIdx) => (
+                                  <div key={extIdx} className="text-[11px] text-[#f59e0b] mt-0.5">
+                                    {extIdx + 1}차 연장{' '}
+                                    {formatDateRangeCompact(ext.startDate, ext.endDate)}
+                                  </div>
+                                ))}
+                            </>
+                          ) : (
+                            '-'
+                          )}
                         </td>
                         <td className="py-3 px-4 font-mono-num text-xs text-[rgba(242,239,235,0.8)] whitespace-nowrap">
                           {trip
@@ -761,6 +808,9 @@ export function DashboardView({
                         {trips.map((t) => {
                           const prj = projectMap.get(t.projectId);
                           const pPos = computeBarPercent(t.plannedStartDate, t.plannedEndDate);
+                          const extList = getAssignmentExtensions(t).filter(
+                            (ext) => ext.startDate && ext.endDate
+                          );
                           const aPos = computeBarPercent(t.actualStartDate, t.actualEndDate);
                           const colorClass =
                             t.status === '완료'
@@ -768,6 +818,15 @@ export function DashboardView({
                               : t.status === '출장중'
                                 ? 'bg-[#10b981]/90 border-emerald-500 text-white'
                                 : 'bg-[#f59e0b]/90 border-amber-500 text-black';
+                          const extTitle =
+                            extList.length > 0
+                              ? extList
+                                  .map(
+                                    (ext, idx) =>
+                                      ` / ${idx + 1}차 연장 ${ext.startDate} ~ ${ext.endDate}`
+                                  )
+                                  .join('')
+                              : '';
 
                           return (
                             <div key={t.id}>
@@ -778,13 +837,30 @@ export function DashboardView({
                                     if (dragStateRef.current.moved) return;
                                     onEditAssignment(t);
                                   }}
-                                  title={`${prj?.vehicleModel || ''} (${t.plannedStartDate} ~ ${t.plannedEndDate})`}
+                                  title={`${prj?.vehicleModel || ''} (${t.plannedStartDate} ~ ${t.plannedEndDate}${extTitle})`}
                                   className={`absolute top-1 h-5 rounded text-[10px] font-medium px-1.5 truncate border transition-opacity hover:opacity-90 ${colorClass}`}
                                   style={pPos}
                                 >
                                   {prj?.vehicleModel} {prj?.destination.split(' ')[0]}
                                 </button>
                               )}
+                              {extList.map((ext, extIdx) => {
+                                const extPos = computeBarPercent(ext.startDate, ext.endDate);
+                                if (!extPos) return null;
+                                return (
+                                  <button
+                                    key={extIdx}
+                                    type="button"
+                                    onClick={() => {
+                                      if (dragStateRef.current.moved) return;
+                                      onEditAssignment(t);
+                                    }}
+                                    title={`${extIdx + 1}차 연장일정 (${ext.startDate} ~ ${ext.endDate})`}
+                                    className="absolute top-1 h-5 rounded-r bg-[#f59e0b]/45 border border-dashed border-[#f59e0b] pointer-events-auto"
+                                    style={extPos}
+                                  />
+                                );
+                              })}
                               {aPos && (
                                 <div
                                   className="absolute bottom-0.5 h-1 rounded-full bg-white/50 pointer-events-none"

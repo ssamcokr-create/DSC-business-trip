@@ -5,10 +5,9 @@ import {
   Project,
   TeamMember,
   TripAssignment,
-  TripStatus,
   VendorPerson,
 } from '../types/trip';
-import { generateId } from '../utils/dateUtils';
+import { computeAutoTripStatus, generateId } from '../utils/dateUtils';
 
 interface AddMemberToProjectModalProps {
   project: Project | null;
@@ -39,9 +38,6 @@ export function AddMemberToProjectModal({
 
   const [plannedStartDate, setPlannedStartDate] = useState('');
   const [plannedEndDate, setPlannedEndDate] = useState('');
-  const [actualStartDate, setActualStartDate] = useState('');
-  const [actualEndDate, setActualEndDate] = useState('');
-  const [status, setStatus] = useState<TripStatus>('준비중');
 
   const [customType, setCustomType] = useState<PersonType>('vendor');
   const [customCompany, setCustomCompany] = useState('');
@@ -96,7 +92,7 @@ export function AddMemberToProjectModal({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const hasActual = Boolean(actualStartDate && actualEndDate);
+    const autoStatus = computeAutoTripStatus(plannedStartDate, plannedEndDate, '준비중');
 
     if (mode === 'team') {
       if (selectedTeamIds.length === 0) return;
@@ -112,12 +108,12 @@ export function AddMemberToProjectModal({
           name: m.name,
           task: m.defaultTask,
           plannedHeadcount: 1,
-          actualHeadcount: hasActual ? 1 : 0,
+          actualHeadcount: 0,
           plannedStartDate,
           plannedEndDate,
-          actualStartDate,
-          actualEndDate,
-          status,
+          actualStartDate: '',
+          actualEndDate: '',
+          status: autoStatus,
           costs: { meal: 0, lodging: 0, rental: 0 },
           jig: '',
           equipment: { co2: '', spot: '', laser: '', assemblyInspection: '' },
@@ -141,12 +137,12 @@ export function AddMemberToProjectModal({
           name: v.name,
           task: v.defaultTask,
           plannedHeadcount: 1,
-          actualHeadcount: hasActual ? 1 : 0,
+          actualHeadcount: 0,
           plannedStartDate,
           plannedEndDate,
-          actualStartDate,
-          actualEndDate,
-          status,
+          actualStartDate: '',
+          actualEndDate: '',
+          status: autoStatus,
           costs: { meal: 0, lodging: 0, rental: 0 },
           jig: '',
           equipment: { co2: '', spot: '', laser: '', assemblyInspection: '' },
@@ -198,12 +194,12 @@ export function AddMemberToProjectModal({
       name: finalName,
       task: customTask.trim(),
       plannedHeadcount: 1,
-      actualHeadcount: hasActual ? 1 : 0,
+      actualHeadcount: 0,
       plannedStartDate,
       plannedEndDate,
-      actualStartDate,
-      actualEndDate,
-      status,
+      actualStartDate: '',
+      actualEndDate: '',
+      status: autoStatus,
       costs: { meal: 0, lodging: 0, rental: 0 },
       jig: '',
       equipment: { co2: '', spot: '', laser: '', assemblyInspection: '' },
@@ -492,21 +488,9 @@ export function AddMemberToProjectModal({
           {/* Common initial schedule inputs */}
           <div className="pt-4 border-t border-[rgba(242,239,235,0.1)] space-y-3">
             <div className="text-xs font-semibold text-[#f2efeb]">
-              초기 출장 일정 및 상태 설정 (추후 개인별 수정 가능)
+              초기 출장 일정 설정 (추후 개인별 수정 가능)
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <label className="block text-xs text-[rgba(242,239,235,0.6)] mb-1">상태</label>
-                <select
-                  value={status}
-                  onChange={(e) => setStatus(e.target.value as TripStatus)}
-                  className="w-full px-3 py-2 text-sm border border-[rgba(242,239,235,0.2)] rounded bg-[#18181b] text-[#f2efeb]"
-                >
-                  <option value="준비중">준비중</option>
-                  <option value="출장중">출장중</option>
-                  <option value="완료">완료</option>
-                </select>
-              </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs text-[rgba(242,239,235,0.6)] mb-1">계획 시작일</label>
                 <input
@@ -523,25 +507,6 @@ export function AddMemberToProjectModal({
                   value={plannedEndDate}
                   min={plannedStartDate || undefined}
                   onChange={(e) => setPlannedEndDate(e.target.value)}
-                  className="w-full px-3 py-2 text-sm font-mono-num bg-black/40 border border-[rgba(242,239,235,0.2)] rounded text-[#f2efeb]"
-                />
-              </div>
-              <div className="sm:col-start-2">
-                <label className="block text-xs text-[rgba(242,239,235,0.6)] mb-1">실적 시작일 (선택)</label>
-                <input
-                  type="date"
-                  value={actualStartDate}
-                  onChange={(e) => setActualStartDate(e.target.value)}
-                  className="w-full px-3 py-2 text-sm font-mono-num bg-black/40 border border-[rgba(242,239,235,0.2)] rounded text-[#f2efeb]"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-[rgba(242,239,235,0.6)] mb-1">실적 종료일 (선택)</label>
-                <input
-                  type="date"
-                  value={actualEndDate}
-                  min={actualStartDate || undefined}
-                  onChange={(e) => setActualEndDate(e.target.value)}
                   className="w-full px-3 py-2 text-sm font-mono-num bg-black/40 border border-[rgba(242,239,235,0.2)] rounded text-[#f2efeb]"
                 />
               </div>

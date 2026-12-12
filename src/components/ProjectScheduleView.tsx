@@ -14,9 +14,12 @@ import {
 } from 'lucide-react';
 import { Project, TripAssignment, TripStatus } from '../types/trip';
 import {
+  calculatePlannedDaysWithExtension,
   calculateTripDays,
+  computeAutoTripStatus,
   formatCurrencyKRW,
   formatDateRangeCompact,
+  getAssignmentExtensions,
 } from '../utils/dateUtils';
 import { StatusCell } from './StatusCell';
 
@@ -219,7 +222,13 @@ export function ProjectScheduleView({
               for (const r of rows) {
                 subPlannedHeadcount += r.plannedHeadcount;
                 subActualHeadcount += r.actualHeadcount;
-                subPlannedDays += calculateTripDays(r.plannedStartDate, r.plannedEndDate);
+                subPlannedDays += calculatePlannedDaysWithExtension(
+                  r.plannedStartDate,
+                  r.plannedEndDate,
+                  r.extendedStartDate,
+                  r.extendedEndDate,
+                  getAssignmentExtensions(r)
+                );
                 subActualDays += calculateTripDays(r.actualStartDate, r.actualEndDate);
                 if (r.status === '준비중') subPreparing += 1;
                 else if (r.status === '출장중') subActive += 1;
@@ -384,9 +393,15 @@ export function ProjectScheduleView({
                           </tr>
                         ) : (
                           rows.map((row, index) => {
-                            const pDays = calculateTripDays(
+                            const rowExtensions = getAssignmentExtensions(row).filter(
+                              (ext) => ext.startDate || ext.endDate
+                            );
+                            const pDays = calculatePlannedDaysWithExtension(
                               row.plannedStartDate,
-                              row.plannedEndDate
+                              row.plannedEndDate,
+                              row.extendedStartDate,
+                              row.extendedEndDate,
+                              rowExtensions
                             );
                             const aDays = calculateTripDays(
                               row.actualStartDate,
@@ -409,6 +424,11 @@ export function ProjectScheduleView({
                             };
 
                             const isSelected = selectedRowId === row.id;
+                            const isDsc =
+                              row.personType === 'internal' || row.company.includes('디에스시');
+                            const rowTextClass = isDsc
+                              ? 'font-bold text-white'
+                              : 'font-normal text-[#9ca3af]';
 
                             return (
                               <tr
@@ -418,70 +438,61 @@ export function ProjectScheduleView({
                                   setSelectedRowId((prev) => (prev === row.id ? null : row.id));
                                 }}
                                 title="클릭하여 행 선택 (위·아래 위치 이동 가능)"
-                                className={`cursor-pointer transition-colors ${
+                                className={`cursor-pointer transition-colors ${rowTextClass} ${
                                   isSelected
                                     ? 'bg-[#3b82f6]/20 ring-1 ring-inset ring-[#3b82f6]'
-                                    : row.personType === 'internal'
-                                      ? 'bg-[rgba(255,255,255,0.01)] hover:bg-[rgba(255,255,255,0.03)]'
+                                    : isDsc
+                                      ? 'bg-[rgba(255,255,255,0.02)] hover:bg-[rgba(255,255,255,0.04)]'
                                       : 'bg-transparent hover:bg-[rgba(255,255,255,0.03)]'
                                 }`}
                               >
-                                <td className="py-2.5 px-2 text-center font-mono-num text-[rgba(242,239,235,0.5)] whitespace-nowrap">
+                                <td className={`py-2.5 px-2 text-center font-mono-num whitespace-nowrap ${rowTextClass}`}>
                                   {index + 1}
                                 </td>
-                                <td className="py-2.5 px-3 whitespace-nowrap">
-                                  <span
-                                    className={
-                                      row.personType === 'internal'
-                                        ? 'font-bold text-[#f2efeb]'
-                                        : 'font-medium text-[rgba(242,239,235,0.8)]'
-                                    }
-                                  >
-                                    {row.company}
-                                  </span>
+                                <td className={`py-2.5 px-3 whitespace-nowrap ${rowTextClass}`}>
+                                  <span>{row.company}</span>
                                 </td>
-                                <td className="py-2.5 px-3 whitespace-nowrap">
-                                  <span
-                                    className={
-                                      row.name === '미정'
-                                        ? 'text-[rgba(242,239,235,0.4)] font-medium'
-                                        : 'font-semibold text-[#f2efeb]'
-                                    }
-                                  >
-                                    {row.name}
-                                  </span>
+                                <td className={`py-2.5 px-3 whitespace-nowrap ${rowTextClass}`}>
+                                  <span>{row.name}</span>
                                 </td>
-                                <td className="py-2.5 px-3 text-[rgba(242,239,235,0.8)]">{row.task || '-'}</td>
-                                <td className="py-2.5 px-2 text-center font-mono-num whitespace-nowrap">
-                                  <span className="text-[#f2efeb] font-medium">
-                                    {row.plannedHeadcount}
-                                  </span>
-                                  <span className="text-[rgba(242,239,235,0.4)] mx-1">/</span>
-                                  <span className="text-[#3b82f6] font-medium">
-                                    {row.actualHeadcount || '-'}
-                                  </span>
+                                <td className={`py-2.5 px-3 ${rowTextClass}`}>{row.task || '-'}</td>
+                                <td className={`py-2.5 px-2 text-center font-mono-num whitespace-nowrap ${rowTextClass}`}>
+                                  <span>{row.plannedHeadcount}</span>
+                                  <span className="mx-1 opacity-60">/</span>
+                                  <span>{row.actualHeadcount || '-'}</span>
                                 </td>
-                                <td className="py-2.5 px-3 font-mono-num whitespace-nowrap">
+                                <td className={`py-2.5 px-3 font-mono-num whitespace-nowrap ${rowTextClass}`}>
                                   <button
                                     type="button"
                                     onClick={() => onEditAssignment(row)}
-                                    className="text-left text-[rgba(242,239,235,0.9)] hover:text-[#3b82f6] hover:underline"
-                                    title="클릭하여 계획일정 수정"
+                                    className={`text-left hover:text-[#3b82f6] hover:underline ${rowTextClass}`}
+                                    title="클릭하여 계획·연장일정 수정"
                                   >
-                                    {formatDateRangeCompact(
-                                      row.plannedStartDate,
-                                      row.plannedEndDate
-                                    )}
+                                    <div>
+                                      {formatDateRangeCompact(
+                                        row.plannedStartDate,
+                                        row.plannedEndDate
+                                      )}
+                                    </div>
+                                    {rowExtensions.map((ext, extIdx) => (
+                                      <div
+                                        key={extIdx}
+                                        className="text-[11px] font-medium text-[#f59e0b] mt-0.5"
+                                      >
+                                        {extIdx + 1}차 연장{' '}
+                                        {formatDateRangeCompact(ext.startDate, ext.endDate)}
+                                      </div>
+                                    ))}
                                   </button>
                                 </td>
-                                <td className="py-2.5 px-2 text-right font-mono-num font-semibold text-[#f2efeb] whitespace-nowrap">
+                                <td className={`py-2.5 px-2 text-right font-mono-num whitespace-nowrap ${rowTextClass}`}>
                                   {pDays > 0 ? pDays : 0}
                                 </td>
-                                <td className="py-2.5 px-3 font-mono-num whitespace-nowrap">
+                                <td className={`py-2.5 px-3 font-mono-num whitespace-nowrap ${rowTextClass}`}>
                                   <button
                                     type="button"
                                     onClick={() => onEditAssignment(row)}
-                                    className="text-left text-[rgba(242,239,235,0.9)] hover:text-[#3b82f6] hover:underline"
+                                    className={`text-left hover:text-[#3b82f6] hover:underline ${rowTextClass}`}
                                     title="클릭하여 실적일정 입력"
                                   >
                                     {formatDateRangeCompact(
@@ -490,28 +501,55 @@ export function ProjectScheduleView({
                                     )}
                                   </button>
                                 </td>
-                                <td className="py-2.5 px-2 text-right font-mono-num font-semibold text-[#3b82f6] whitespace-nowrap">
+                                <td className={`py-2.5 px-2 text-right font-mono-num whitespace-nowrap ${rowTextClass}`}>
                                   {aDays > 0 ? aDays : 0}
                                 </td>
                                 <td className="py-2.5 px-3 text-center whitespace-nowrap">
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      onQuickStatusChange(row.id, nextStatusMap[row.status])
-                                    }
-                                    title="클릭하여 상태 전환 (준비중 → 출장중 → 완료)"
-                                    className="cursor-pointer hover:opacity-85 transition-opacity"
-                                  >
-                                    <StatusCell status={row.status} compact />
-                                  </button>
+                                  {(() => {
+                                    const hasPlannedDates = Boolean(
+                                      row.plannedStartDate ||
+                                        row.plannedEndDate ||
+                                        rowExtensions.length > 0
+                                    );
+                                    const effectiveStatus = computeAutoTripStatus(
+                                      row.plannedStartDate,
+                                      row.plannedEndDate,
+                                      row.status,
+                                      undefined,
+                                      row.extendedStartDate,
+                                      row.extendedEndDate,
+                                      rowExtensions
+                                    );
+                                    return (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          hasPlannedDates
+                                            ? onEditAssignment(row)
+                                            : onQuickStatusChange(
+                                                row.id,
+                                                nextStatusMap[effectiveStatus]
+                                              )
+                                        }
+                                        title={
+                                          hasPlannedDates
+                                            ? '출장기간(계획) 기준 자동 상태 (클릭하여 계획일정 수정)'
+                                            : '클릭하여 상태 전환 (준비중 → 출장중 → 완료)'
+                                        }
+                                        className="cursor-pointer hover:opacity-85 transition-opacity"
+                                      >
+                                        <StatusCell status={effectiveStatus} compact />
+                                      </button>
+                                    );
+                                  })()}
                                 </td>
-                                <td className="py-2.5 px-3 text-right font-mono-num text-[rgba(242,239,235,0.8)] whitespace-nowrap">
+                                <td className={`py-2.5 px-3 text-right font-mono-num whitespace-nowrap ${rowTextClass}`}>
                                   {totalCost > 0 ? `${formatCurrencyKRW(totalCost)}원` : '-'}
                                 </td>
-                                <td className="py-2.5 px-3 text-[rgba(242,239,235,0.7)] whitespace-nowrap">
+                                <td className={`py-2.5 px-3 whitespace-nowrap ${rowTextClass}`}>
                                   {equipList.length > 0 ? equipList.join(', ') : '-'}
                                 </td>
-                                <td className="py-2.5 px-3 text-[rgba(242,239,235,0.7)] max-w-[160px] truncate" title={row.note}>
+                                <td className={`py-2.5 px-3 max-w-[160px] truncate ${rowTextClass}`} title={row.note}>
                                   {row.note || '-'}
                                 </td>
                                 <td className="py-2.5 px-3 text-right whitespace-nowrap">

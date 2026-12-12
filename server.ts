@@ -5,8 +5,13 @@ import { fileURLToPath } from 'url';
 import {
   claimInitialPassword,
   getAuthConfig,
+  getBackupSnapshot,
+  isDatabaseUserModified,
+  isValidAuthBackup,
   loadDatabaseFromSqlite,
+  recoverDatabaseSnapshot,
   resetDatabaseToSeed,
+  restoreAuthBackup,
   saveDatabaseToSqlite,
   updateAccessPassword,
 } from './db/sqlite';
@@ -172,7 +177,12 @@ async function startServer() {
     const authConfig = getAuthConfig();
     const configured = envOverride || authConfig.hasStoredPassword;
     const authenticated = configured && verifySessionToken(extractBearerToken(req));
-    res.json({ configured, envOverride, authenticated });
+    res.json({
+      configured,
+      envOverride,
+      authenticated,
+      isSeedState: !isDatabaseUserModified(),
+    });
   });
 
   app.post('/api/auth/setup', (req, res) => {
@@ -197,7 +207,79 @@ async function startServer() {
     }
 
     const token = createSessionToken(1);
-    res.status(201).json({ token, configured: true, envOverride: false });
+    res.status(201).json({
+      token,
+      configured: true,
+      envOverride: false,
+      authBackup: { passwordHash: hash, passwordSalt: salt, tokenVersion: 1 },
+    });
+  });
+
+  app.post('/api/auth/recover', (req, res) => {
+    const ip = getClientIp(req);
+    if (isRateLimited(ip)) {
+      res.status(429).json({
+        error: '복원 시도가 너무 많습니다. 5분 후 다시 시도해 주세요.',
+      });
+      return;
+    }
+
+    const envOverride = Boolean(getEnvPasscode());
+    const authConfig = getAuthConfig();
+    if (envOverride || authConfig.hasStoredPassword) {
+      res.status(409).json({ error: '이미 접속 비밀번호가 설정되어 있습니다.' });
+      return;
+    }
+
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    if (password.length < 4 || password.length > 100) {
+      res.status(400).json({ error: '유효한 비밀번호를 입력해 주세요.' });
+      return;
+    }
+
+    const snapshot = req.body?.snapshot as AppDatabase | undefined;
+    if (
+      !snapshot ||
+      !Array.isArray(snapshot.teamMembers) ||
+      !Array.isArray(snapshot.vendors) ||
+      !Array.isArray(snapshot.projects) ||
+      !Array.isArray(snapshot.assignments) ||
+      !isValidAuthBackup(snapshot.authBackup)
+    ) {
+      res.status(400).json({ error: '복원할 백업 데이터 형식이 올바르지 않습니다.' });
+      return;
+    }
+
+    const passwordMatches = verifyStoredPassword(
+      password,
+      snapshot.authBackup.passwordSalt,
+      snapshot.authBackup.passwordHash
+    );
+    if (!passwordMatches) {
+      recordLoginFailure(ip);
+      res.status(401).json({ error: '비밀번호가 일치하지 않습니다.' });
+      return;
+    }
+
+    const recovered = recoverDatabaseSnapshot(snapshot, snapshot.authBackup);
+    if (!recovered) {
+      res.status(409).json({ error: '이미 접속 비밀번호가 설정되어 있습니다.' });
+      return;
+    }
+
+    clearLoginFailures(ip);
+    const token = createSessionToken(recovered.tokenVersion);
+    res.status(201).json({
+      token,
+      configured: true,
+      envOverride: false,
+      authBackup: {
+        passwordHash: snapshot.authBackup.passwordHash,
+        passwordSalt: snapshot.authBackup.passwordSalt,
+        tokenVersion: recovered.tokenVersion,
+      },
+      recoveredData: recovered.saved,
+    });
   });
 
   app.post('/api/auth/login', (req, res) => {
@@ -239,7 +321,19 @@ async function startServer() {
 
     clearLoginFailures(ip);
     const token = createSessionToken(authConfig.tokenVersion);
-    res.json({ token, envOverride: Boolean(envPasscode) });
+    res.json({
+      token,
+      envOverride: Boolean(envPasscode),
+      ...(!envPasscode && authConfig.passwordHash && authConfig.passwordSalt
+        ? {
+            authBackup: {
+              passwordHash: authConfig.passwordHash,
+              passwordSalt: authConfig.passwordSalt,
+              tokenVersion: authConfig.tokenVersion,
+            },
+          }
+        : {}),
+    });
   });
 
   app.post('/api/auth/change-password', requireAuth, (req, res) => {
@@ -277,13 +371,19 @@ async function startServer() {
     const { hash, salt } = hashPassword(newPassword);
     const nextVersion = updateAccessPassword(hash, salt);
     const token = createSessionToken(nextVersion);
-    res.json({ token });
+    res.json({
+      token,
+      authBackup: { passwordHash: hash, passwordSalt: salt, tokenVersion: nextVersion },
+    });
   });
 
   app.get('/api/data', requireAuth, (_req, res) => {
     try {
       const data = loadDatabaseFromSqlite();
-      res.json(data);
+      res.json({
+        ...data,
+        isSeedState: !isDatabaseUserModified(),
+      });
     } catch (error) {
       console.error('SQLite load error:', error);
       res.status(500).json({ error: '데이터베이스를 불러오지 못했습니다.' });
@@ -323,7 +423,7 @@ async function startServer() {
 
   app.get('/api/backup/download', requireAuth, (_req, res) => {
     try {
-      const data = loadDatabaseFromSqlite();
+      const data = getBackupSnapshot();
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       res.setHeader(
         'Content-Disposition',
@@ -348,9 +448,32 @@ async function startServer() {
       res.status(400).json({ error: '올바른 백업 JSON 파일 형식이 아닙니다.' });
       return;
     }
+
+    if (payload.authBackup !== undefined && !isValidAuthBackup(payload.authBackup)) {
+      res.status(400).json({ error: '백업 파일의 암호화된 비밀번호 형식이 올바르지 않습니다.' });
+      return;
+    }
+
     try {
       const saved = saveDatabaseToSqlite(payload);
-      res.json(saved);
+      let refreshedToken: string | undefined;
+      let authRestored = false;
+
+      if (payload.authBackup && !getEnvPasscode()) {
+        const nextVersion = restoreAuthBackup(
+          payload.authBackup.passwordHash,
+          payload.authBackup.passwordSalt,
+          payload.authBackup.tokenVersion
+        );
+        refreshedToken = createSessionToken(nextVersion);
+        authRestored = true;
+      }
+
+      res.json({
+        ...saved,
+        ...(refreshedToken ? { refreshedToken } : {}),
+        authRestored,
+      });
     } catch (error) {
       console.error('Backup upload save error:', error);
       res.status(500).json({ error: '백업 데이터를 데이터베이스에 반영하지 못했습니다.' });

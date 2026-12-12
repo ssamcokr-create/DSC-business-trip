@@ -71,11 +71,8 @@ export function Sidebar({
       <div className="p-6 border-b border-[rgba(242,239,235,0.1)] flex items-center justify-between">
         <div className="brand">
           <h1 className="font-syne text-xl font-extrabold tracking-tight text-[#f2efeb]">
-            DSC Pioneer
+            DSC
           </h1>
-          <p className="font-mono-num text-[10px] uppercase tracking-widest text-[rgba(242,239,235,0.5)] mt-1">
-            Travel Management System
-          </p>
         </div>
         <button
           type="button"
@@ -88,9 +85,6 @@ export function Sidebar({
       </div>
 
       <nav className="flex-1 px-4 py-6 space-y-1 overflow-y-auto" aria-label="주 메뉴">
-        <span className="font-mono-num text-[10px] uppercase tracking-[0.15em] text-[rgba(242,239,235,0.5)] block mb-3 px-1">
-          Operations
-        </span>
         {navItems.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
@@ -125,10 +119,7 @@ export function Sidebar({
           );
         })}
 
-        <span className="font-mono-num text-[10px] uppercase tracking-[0.15em] text-[rgba(242,239,235,0.5)] block mt-6 mb-3 px-1">
-          Fiscal Year
-        </span>
-        <div className="px-1 flex flex-wrap gap-1.5">
+        <div className="px-1 pt-5 flex flex-wrap gap-1.5">
           <button
             type="button"
             onClick={() => onSelectYear('all')}
@@ -180,7 +171,7 @@ export function Sidebar({
             type="button"
             onClick={onDownloadBackup}
             className="flex items-center justify-center gap-1 px-2 py-2 rounded text-[11px] font-medium text-[rgba(242,239,235,0.8)] hover:text-white bg-white/5 hover:bg-white/10 border border-[rgba(242,239,235,0.15)] transition-colors whitespace-nowrap"
-            title="모든 데이터를 JSON 백업 파일로 다운로드"
+            title="모든 데이터와 암호화된 비밀번호를 JSON 백업 파일로 다운로드"
           >
             <Database className="w-3 h-3 shrink-0 text-[#3b82f6]" />
             <span>백업 다운로드</span>
@@ -189,7 +180,7 @@ export function Sidebar({
             type="button"
             onClick={() => fileInputRef.current?.click()}
             className="flex items-center justify-center gap-1 px-2 py-2 rounded text-[11px] font-medium text-[rgba(242,239,235,0.8)] hover:text-white bg-white/5 hover:bg-white/10 border border-[rgba(242,239,235,0.15)] transition-colors whitespace-nowrap"
-            title="JSON 백업 파일을 업로드하여 SQLite 데이터 복원"
+            title="JSON 백업 파일을 업로드하여 SQLite 데이터 및 비밀번호 복원"
           >
             <Upload className="w-3 h-3 shrink-0 text-[#10b981]" />
             <span>백업 업로드</span>

@@ -1,12 +1,17 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { Eye, EyeOff, KeyRound, Lock, ShieldAlert, X } from 'lucide-react';
+import type { AuthBackupSnapshot } from '../types/trip';
 
 interface PasswordSettingsModalProps {
   open: boolean;
   authToken: string;
   envOverride: boolean;
   onClose: () => void;
-  onTokenUpdated: (newToken: string) => void;
+  onTokenUpdated: (
+    newToken: string,
+    newPassword: string,
+    authBackup?: AuthBackupSnapshot
+  ) => void;
   onLockScreen: () => void;
 }
 
@@ -69,13 +74,17 @@ export function PasswordSettingsModal({
         body: JSON.stringify({ currentPassword, newPassword }),
       });
 
-      const data = (await res.json()) as { token?: string; error?: string };
+      const data = (await res.json()) as {
+        token?: string;
+        authBackup?: AuthBackupSnapshot;
+        error?: string;
+      };
       if (!res.ok || !data.token) {
         setError(data.error || '비밀번호 변경에 실패했습니다.');
         return;
       }
 
-      onTokenUpdated(data.token);
+      onTokenUpdated(data.token, newPassword, data.authBackup);
       onClose();
     } catch {
       setError('서버와 통신하지 못했습니다. 잠시 후 다시 시도해 주세요.');
@@ -159,9 +168,9 @@ export function PasswordSettingsModal({
                 </div>
               )}
 
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] text-[rgba(242,239,235,0.5)]">
-                  비밀번호 변경 시 기존 접속 세션은 자동으로 만료됩니다.
+                  변경된 비밀번호는 암호화되어 SQLite 및 백업 파일에 함께 저장됩니다.
                 </span>
                 <button
                   type="button"

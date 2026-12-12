@@ -109,12 +109,12 @@ export function ProjectModal({
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-[rgba(242,239,235,0.8)] mb-1">단계 / 구분</label>
+            <label className="block text-xs font-medium text-[rgba(242,239,235,0.8)] mb-1">아이템 (FRM, CCB, 그외)</label>
             <input
               type="text"
               value={stage}
               onChange={(e) => setStage(e.target.value)}
-              placeholder="예: [FRM], [CCB], [통풍]"
+              placeholder="예: [FRM], [CCB], [그외]"
               className="w-full px-3 py-2 text-sm bg-black/40 border border-[rgba(242,239,235,0.2)] rounded text-[#f2efeb] focus:outline-none focus:ring-2 focus:ring-[#3b82f6]"
             />
           </div>

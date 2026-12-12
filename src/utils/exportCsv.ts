@@ -1,5 +1,9 @@
 import { Project, TripAssignment } from '../types/trip';
-import { calculateTripDays } from './dateUtils';
+import {
+  calculatePlannedDaysWithExtension,
+  calculateTripDays,
+  getAssignmentExtensions,
+} from './dateUtils';
 
 function escapeCsv(value: string | number): string {
   const str = String(value ?? '');
@@ -23,6 +27,7 @@ export function exportSchedulesToCsv(projects: Project[], assignments: TripAssig
     '인원(실적)',
     '계획 시작일',
     '계획 종료일',
+    '연장일정',
     '계획 일수',
     '실적 시작일',
     '실적 종료일',
@@ -47,9 +52,22 @@ export function exportSchedulesToCsv(projects: Project[], assignments: TripAssig
   for (const project of sortedProjects) {
     const pRows = assignments.filter((a) => a.projectId === project.id);
     for (const item of pRows) {
-      const pDays = calculateTripDays(item.plannedStartDate, item.plannedEndDate);
+      const extList = getAssignmentExtensions(item).filter((e) => e.startDate || e.endDate);
+      const pDays = calculatePlannedDaysWithExtension(
+        item.plannedStartDate,
+        item.plannedEndDate,
+        item.extendedStartDate,
+        item.extendedEndDate,
+        extList
+      );
       const aDays = calculateTripDays(item.actualStartDate, item.actualEndDate);
       const diff = aDays - pDays;
+      const extText =
+        extList.length > 0
+          ? extList
+              .map((e, i) => `${i + 1}차: ${e.startDate || '-'} ~ ${e.endDate || '-'}`)
+              .join(' / ')
+          : '-';
       rows.push(
         [
           project.year,
@@ -64,6 +82,7 @@ export function exportSchedulesToCsv(projects: Project[], assignments: TripAssig
           item.actualHeadcount,
           item.plannedStartDate || '-',
           item.plannedEndDate || '-',
+          extText,
           pDays,
           item.actualStartDate || '-',
           item.actualEndDate || '-',

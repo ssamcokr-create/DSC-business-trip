@@ -44,6 +44,11 @@ export interface TripEquipment {
   assemblyInspection: string; // 조립 & 검사
 }
 
+export interface TripExtension {
+  startDate: string; // YYYY-MM-DD or ''
+  endDate: string; // YYYY-MM-DD or ''
+}
+
 export interface TripAssignment {
   id: string;
   projectId: string;
@@ -57,6 +62,9 @@ export interface TripAssignment {
   actualHeadcount: number;
   plannedStartDate: string; // YYYY-MM-DD or ''
   plannedEndDate: string; // YYYY-MM-DD or ''
+  extendedStartDate?: string; // YYYY-MM-DD or '' (legacy single extension)
+  extendedEndDate?: string; // YYYY-MM-DD or '' (legacy single extension)
+  extensions?: TripExtension[]; // 1차, 2차, ... 연장일정 목록
   actualStartDate: string; // YYYY-MM-DD or ''
   actualEndDate: string; // YYYY-MM-DD or ''
   status: TripStatus;
@@ -66,12 +74,19 @@ export interface TripAssignment {
   note: string;
 }
 
+export interface AuthBackupSnapshot {
+  passwordHash: string;
+  passwordSalt: string;
+  tokenVersion: number;
+}
+
 export interface AppDatabase {
   teamMembers: TeamMember[];
   vendors: VendorPerson[];
   projects: Project[];
   assignments: TripAssignment[];
   updatedAt: string;
+  authBackup?: AuthBackupSnapshot;
 }
 
 export type WorkspaceTab = 'dashboard' | 'projects' | 'team' | 'vendors';

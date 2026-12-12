@@ -1,6 +1,11 @@
 import PptxGenJS from 'pptxgenjs';
 import { Project, TripAssignment, TripStatus } from '../types/trip';
-import { calculateTripDays, formatDateRangeCompact } from './dateUtils';
+import {
+  calculatePlannedDaysWithExtension,
+  calculateTripDays,
+  formatDateRangeCompact,
+  getAssignmentExtensions,
+} from './dateUtils';
 
 const STATUS_STYLE: Record<TripStatus, { fill: string; color: string }> = {
   준비중: { fill: 'FEF3C7', color: '92400E' },
@@ -73,7 +78,15 @@ export async function exportSchedulesToPptx(
   const internalCount = targetAssignments.filter((a) => a.personType === 'internal').length;
   const vendorCount = targetAssignments.filter((a) => a.personType === 'vendor').length;
   const totalPlannedDays = targetAssignments.reduce(
-    (s, a) => s + calculateTripDays(a.plannedStartDate, a.plannedEndDate),
+    (s, a) =>
+      s +
+      calculatePlannedDaysWithExtension(
+        a.plannedStartDate,
+        a.plannedEndDate,
+        a.extendedStartDate,
+        a.extendedEndDate,
+        getAssignmentExtensions(a)
+      ),
     0
   );
   const totalActualDays = targetAssignments.reduce(
@@ -172,7 +185,15 @@ export async function exportSchedulesToPptx(
     const pInternal = pRows.filter((a) => a.personType === 'internal').length;
     const pVendor = pRows.filter((a) => a.personType === 'vendor').length;
     const pPlanDays = pRows.reduce(
-      (s, a) => s + calculateTripDays(a.plannedStartDate, a.plannedEndDate),
+      (s, a) =>
+        s +
+        calculatePlannedDaysWithExtension(
+          a.plannedStartDate,
+          a.plannedEndDate,
+          a.extendedStartDate,
+          a.extendedEndDate,
+          getAssignmentExtensions(a)
+        ),
       0
     );
     const pActDays = pRows.reduce(
@@ -231,7 +252,15 @@ export async function exportSchedulesToPptx(
     const totalPlanHead = pRows.reduce((s, r) => s + r.plannedHeadcount, 0);
     const totalActHead = pRows.reduce((s, r) => s + r.actualHeadcount, 0);
     const totalPlanDays = pRows.reduce(
-      (s, r) => s + calculateTripDays(r.plannedStartDate, r.plannedEndDate),
+      (s, r) =>
+        s +
+        calculatePlannedDaysWithExtension(
+          r.plannedStartDate,
+          r.plannedEndDate,
+          r.extendedStartDate,
+          r.extendedEndDate,
+          getAssignmentExtensions(r)
+        ),
       0
     );
     const totalActDays = pRows.reduce(
@@ -309,10 +338,29 @@ export async function exportSchedulesToPptx(
             ]
           : chunk.map((r, i) => {
               const rowNum = pageIdx * ROWS_PER_SLIDE + i + 1;
-              const pDays = calculateTripDays(r.plannedStartDate, r.plannedEndDate);
+              const extList = getAssignmentExtensions(r).filter(
+                (ext) => ext.startDate || ext.endDate
+              );
+              const pDays = calculatePlannedDaysWithExtension(
+                r.plannedStartDate,
+                r.plannedEndDate,
+                r.extendedStartDate,
+                r.extendedEndDate,
+                extList
+              );
               const aDays = calculateTripDays(r.actualStartDate, r.actualEndDate);
               const bg = r.personType === 'internal' ? 'EFF6FF' : i % 2 === 0 ? 'FFFFFF' : 'F8FAFC';
               const statusStyle = STATUS_STYLE[r.status];
+              const plannedText =
+                extList.length > 0
+                  ? [
+                      formatDateRangeCompact(r.plannedStartDate, r.plannedEndDate),
+                      ...extList.map(
+                        (ext, idx) =>
+                          `(${idx + 1}차 연장 ${formatDateRangeCompact(ext.startDate, ext.endDate)})`
+                      ),
+                    ].join('\n')
+                  : formatDateRangeCompact(r.plannedStartDate, r.plannedEndDate);
 
               return [
                 { text: String(rowNum), options: { fill: { color: bg }, align: 'center', color: '64748B' } },
@@ -339,7 +387,7 @@ export async function exportSchedulesToPptx(
                 },
                 { text: r.task || '-', options: { fill: { color: bg } } },
                 {
-                  text: formatDateRangeCompact(r.plannedStartDate, r.plannedEndDate),
+                  text: plannedText,
                   options: { fill: { color: bg }, align: 'center' },
                 },
                 {
