@@ -11,6 +11,8 @@ import {
   Lock,
   Upload,
   Database,
+  Save,
+  RotateCcw,
 } from 'lucide-react';
 import { WorkspaceTab } from '../types/trip';
 
@@ -26,6 +28,8 @@ interface SidebarProps {
   onUploadBackup: (file: File) => void;
   onOpenPasswordSettings: () => void;
   onLockScreen: () => void;
+  onManualSave: () => void;
+  onResetToSample: () => void;
   counts: {
     projects: number;
     teamMembers: number;
@@ -48,6 +52,8 @@ export function Sidebar({
   onUploadBackup,
   onOpenPasswordSettings,
   onLockScreen,
+  onManualSave,
+  onResetToSample,
   counts,
   mobileOpen,
   onCloseMobile,
@@ -68,10 +74,10 @@ export function Sidebar({
 
   const sidebarContent = (
     <div className="flex h-full flex-col bg-[#111113] text-[#f2efeb] select-none border-r border-[rgba(242,239,235,0.1)]">
-      <div className="p-6 border-b border-[rgba(242,239,235,0.1)] flex items-center justify-between">
+      <div className="shrink-0 p-6 border-b border-[rgba(242,239,235,0.1)] flex items-center justify-between">
         <div className="brand">
-          <h1 className="font-syne text-xl font-extrabold tracking-tight text-[#f2efeb]">
-            DSC
+          <h1 className="font-syne text-[15px] font-extrabold tracking-tight text-[#f2efeb] leading-snug">
+            DSC 선행기술팀 출장표
           </h1>
         </div>
         <button
@@ -148,7 +154,7 @@ export function Sidebar({
         </div>
       </nav>
 
-      <div className="p-4 border-t border-[rgba(242,239,235,0.1)] space-y-2 bg-[rgba(0,0,0,0.2)]">
+      <div className="shrink-0 p-4 border-t border-[rgba(242,239,235,0.1)] space-y-2 bg-[#111113]">
         <button
           type="button"
           onClick={onExportPptx}
@@ -200,14 +206,14 @@ export function Sidebar({
           />
         </div>
 
-        <div className="pt-2 border-t border-[rgba(242,239,235,0.1)] flex items-center gap-1.5">
+        <div className="pt-2 border-t border-[rgba(242,239,235,0.1)] grid grid-cols-2 gap-1.5">
           <button
             type="button"
             onClick={() => {
               onOpenPasswordSettings();
               onCloseMobile();
             }}
-            className="flex-1 flex items-center justify-center gap-1.5 px-2.5 py-2 rounded text-xs font-medium text-[rgba(242,239,235,0.8)] hover:text-white hover:bg-[rgba(255,255,255,0.05)] border border-[rgba(242,239,235,0.15)] transition-colors whitespace-nowrap"
+            className="flex items-center justify-center gap-1 px-2 py-2 rounded text-xs font-medium text-[rgba(242,239,235,0.8)] hover:text-white hover:bg-[rgba(255,255,255,0.05)] border border-[rgba(242,239,235,0.15)] transition-colors whitespace-nowrap"
           >
             <KeyRound className="w-3.5 h-3.5 shrink-0" />
             <span>비밀번호 설정</span>
@@ -218,12 +224,39 @@ export function Sidebar({
               onCloseMobile();
               onLockScreen();
             }}
-            className="flex items-center justify-center gap-1 px-2.5 py-2 rounded text-xs font-medium text-[rgba(242,239,235,0.6)] hover:text-white hover:bg-[rgba(255,255,255,0.05)] border border-[rgba(242,239,235,0.15)] transition-colors whitespace-nowrap"
+            className="flex items-center justify-center gap-1 px-2 py-2 rounded text-xs font-medium text-[rgba(242,239,235,0.6)] hover:text-white hover:bg-[rgba(255,255,255,0.05)] border border-[rgba(242,239,235,0.15)] transition-colors whitespace-nowrap"
             title="화면 잠금"
             aria-label="화면 잠금"
           >
             <Lock className="w-3.5 h-3.5 shrink-0" />
             <span>잠금</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              onManualSave();
+              onCloseMobile();
+            }}
+            className="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded text-xs font-medium text-[rgba(242,239,235,0.85)] hover:text-white bg-white/5 hover:bg-white/10 border border-[rgba(242,239,235,0.15)] transition-colors whitespace-nowrap"
+            title="SQLite 데이터베이스에 즉시 저장"
+          >
+            <Save className="w-3.5 h-3.5 shrink-0" />
+            <span>저장</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onCloseMobile();
+              onResetToSample();
+            }}
+            className="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded text-xs font-medium text-[rgba(242,239,235,0.7)] hover:text-white hover:bg-[rgba(255,255,255,0.05)] border border-[rgba(242,239,235,0.15)] transition-colors whitespace-nowrap"
+            title="초기 데이터 복원"
+          >
+            <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+            <span>초기화</span>
           </button>
         </div>
       </div>
@@ -233,7 +266,7 @@ export function Sidebar({
   return (
     <>
       {/* Desktop sidebar */}
-      <aside className="hidden lg:block w-[260px] shrink-0 border-r border-[rgba(242,239,235,0.1)] bg-[#111113]">
+      <aside className="hidden lg:block w-[260px] h-full shrink-0 border-r border-[rgba(242,239,235,0.1)] bg-[#111113]">
         {sidebarContent}
       </aside>
 

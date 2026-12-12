@@ -93,6 +93,7 @@ function getDb(): Database.Database {
       vehicle_model TEXT NOT NULL,
       stage TEXT NOT NULL,
       destination TEXT NOT NULL,
+      purpose TEXT NOT NULL DEFAULT '',
       sort_order INTEGER NOT NULL
     );
 
@@ -140,6 +141,14 @@ function getDb(): Database.Database {
   }
   if (!colNames.has('extensions_json')) {
     db.exec("ALTER TABLE assignments ADD COLUMN extensions_json TEXT NOT NULL DEFAULT '[]'");
+  }
+
+  const projectCols = db
+    .prepare('PRAGMA table_info(projects)')
+    .all() as Array<{ name: string }>;
+  const projectColNames = new Set(projectCols.map((c) => c.name));
+  if (!projectColNames.has('purpose')) {
+    db.exec("ALTER TABLE projects ADD COLUMN purpose TEXT NOT NULL DEFAULT ''");
   }
 
   dbInstance = db;
@@ -319,8 +328,8 @@ function writeAllToSqlite(
   `);
 
   const insertProject = db.prepare(`
-    INSERT INTO projects (id, year, vehicle_model, stage, destination, sort_order)
-    VALUES (?, ?, ?, ?, ?, ?)
+    INSERT INTO projects (id, year, vehicle_model, stage, destination, purpose, sort_order)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
   `);
 
   const insertAssignment = db.prepare(`
@@ -378,6 +387,7 @@ function writeAllToSqlite(
         String(p.vehicleModel ?? ''),
         String(p.stage ?? ''),
         String(p.destination ?? ''),
+        String(p.purpose ?? ''),
         Number.isFinite(p.order) ? Number(p.order) : index + 1
       );
     });
@@ -486,6 +496,7 @@ function readDatabaseSnapshotFromDb(db: Database.Database): AppDatabase {
     vehicle_model: string;
     stage: string;
     destination: string;
+    purpose?: string;
     sort_order: number;
   }>;
 
@@ -551,6 +562,7 @@ function readDatabaseSnapshotFromDb(db: Database.Database): AppDatabase {
     vehicleModel: r.vehicle_model,
     stage: r.stage,
     destination: r.destination,
+    ...(r.purpose ? { purpose: r.purpose } : {}),
     order: r.sort_order,
   }));
 

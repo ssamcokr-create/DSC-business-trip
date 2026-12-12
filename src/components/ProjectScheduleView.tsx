@@ -4,7 +4,6 @@ import {
   Copy,
   Pencil,
   Trash2,
-  Search,
   UserPlus,
   CalendarClock,
   EyeOff,
@@ -14,7 +13,6 @@ import {
 } from 'lucide-react';
 import { Project, TripAssignment, TripStatus } from '../types/trip';
 import {
-  calculatePlannedDaysWithExtension,
   calculateTripDays,
   computeAutoTripStatus,
   formatCurrencyKRW,
@@ -28,6 +26,12 @@ interface ProjectScheduleViewProps {
   assignments: TripAssignment[];
   selectedYear: number | 'all';
   focusedProjectId?: string | null;
+  searchQuery: string;
+  statusFilter: 'all' | TripStatus;
+  onlyInternal: boolean;
+  hideCompletedRosters: boolean;
+  manualRosterVisibility: Record<string, boolean>;
+  onToggleProjectRoster: (projectId: string, currentlyHidden: boolean) => void;
   onAddProject: () => void;
   onEditProject: (project: Project) => void;
   onDeleteProject: (projectId: string) => void;
@@ -48,6 +52,12 @@ export function ProjectScheduleView({
   assignments,
   selectedYear,
   focusedProjectId,
+  searchQuery,
+  statusFilter,
+  onlyInternal,
+  hideCompletedRosters,
+  manualRosterVisibility,
+  onToggleProjectRoster,
   onAddProject,
   onEditProject,
   onDeleteProject,
@@ -58,19 +68,9 @@ export function ProjectScheduleView({
   onQuickStatusChange,
   onMoveAssignment,
 }: ProjectScheduleViewProps) {
-  const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | TripStatus>('all');
-  const [onlyInternal, setOnlyInternal] = useState(false);
-  const [hideCompletedRosters, setHideCompletedRosters] = useState(true);
-  const [manualRosterVisibility, setManualRosterVisibility] = useState<Record<string, boolean>>({});
   const [selectedRowId, setSelectedRowId] = useState<string | null>(null);
 
-  const toggleProjectRoster = (projectId: string, currentlyHidden: boolean) => {
-    setManualRosterVisibility((prev) => ({
-      ...prev,
-      [projectId]: currentlyHidden,
-    }));
-  };
+  const toggleProjectRoster = onToggleProjectRoster;
 
   const sortedProjects = useMemo(() => {
     return [...projects]
@@ -102,77 +102,13 @@ export function ProjectScheduleView({
       a.task.toLowerCase().includes(q) ||
       p.vehicleModel.toLowerCase().includes(q) ||
       p.destination.toLowerCase().includes(q) ||
-      p.stage.toLowerCase().includes(q)
+      p.stage.toLowerCase().includes(q) ||
+      (p.purpose || '').toLowerCase().includes(q)
     );
   };
 
   return (
     <div className="space-y-5">
-      {/* Toolbar */}
-      <div className="bg-[rgba(255,255,255,0.02)] border border-[rgba(242,239,235,0.1)] rounded px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="relative">
-            <Search className="w-3.5 h-3.5 text-[rgba(242,239,235,0.4)] absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="차종, 출장지, 업체, 성명, 업무 검색"
-              className="pl-8 pr-3 py-1.5 text-xs bg-[rgba(0,0,0,0.3)] border border-[rgba(242,239,235,0.15)] rounded text-[#f2efeb] placeholder:text-[rgba(242,239,235,0.4)] w-60 focus:outline-none focus:ring-2 focus:ring-[#3b82f6]"
-            />
-          </div>
-
-          <div className="flex items-center gap-1 p-1 bg-[rgba(0,0,0,0.2)] rounded border border-[rgba(242,239,235,0.1)]">
-            {(['all', '준비중', '출장중', '완료'] as Array<'all' | TripStatus>).map((st) => (
-              <button
-                key={st}
-                type="button"
-                onClick={() => setStatusFilter(st)}
-                className={`px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap ${
-                  statusFilter === st
-                    ? 'bg-[#3b82f6] text-white shadow-xs'
-                    : 'text-[rgba(242,239,235,0.6)] hover:text-[#f2efeb]'
-                }`}
-              >
-                {st === 'all' ? '전체 상태' : st}
-              </button>
-            ))}
-          </div>
-
-          <label className="inline-flex items-center gap-1.5 text-xs font-medium text-[rgba(242,239,235,0.8)] cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={onlyInternal}
-              onChange={(e) => setOnlyInternal(e.target.checked)}
-              className="rounded bg-black/40 border-[rgba(242,239,235,0.3)] text-[#3b82f6] focus:ring-[#3b82f6]"
-            />
-            <span>선행기술팀(디에스시)만 보기</span>
-          </label>
-
-          <label className="inline-flex items-center gap-1.5 text-xs font-medium text-[rgba(242,239,235,0.8)] cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={hideCompletedRosters}
-              onChange={(e) => {
-                setHideCompletedRosters(e.target.checked);
-                setManualRosterVisibility({});
-              }}
-              className="rounded bg-black/40 border-[rgba(242,239,235,0.3)] text-[#3b82f6] focus:ring-[#3b82f6]"
-            />
-            <span>출장완료 프로젝트 인원명단 숨김</span>
-          </label>
-        </div>
-
-        <button
-          type="button"
-          onClick={onAddProject}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#3b82f6] hover:bg-blue-600 rounded transition-colors whitespace-nowrap shrink-0 shadow-xs"
-        >
-          <Plus className="w-3.5 h-3.5" />
-          <span>새 프로젝트 추가</span>
-        </button>
-      </div>
-
       {groupedByYear.length === 0 ? (
         <div className="bg-[rgba(255,255,255,0.02)] border border-[rgba(242,239,235,0.1)] rounded p-12 text-center">
           <div className="text-sm font-semibold text-[#f2efeb]">
@@ -222,13 +158,7 @@ export function ProjectScheduleView({
               for (const r of rows) {
                 subPlannedHeadcount += r.plannedHeadcount;
                 subActualHeadcount += r.actualHeadcount;
-                subPlannedDays += calculatePlannedDaysWithExtension(
-                  r.plannedStartDate,
-                  r.plannedEndDate,
-                  r.extendedStartDate,
-                  r.extendedEndDate,
-                  getAssignmentExtensions(r)
-                );
+                subPlannedDays += calculateTripDays(r.plannedStartDate, r.plannedEndDate);
                 subActualDays += calculateTripDays(r.actualStartDate, r.actualEndDate);
                 if (r.status === '준비중') subPreparing += 1;
                 else if (r.status === '출장중') subActive += 1;
@@ -269,6 +199,14 @@ export function ProjectScheduleView({
                       <div className="text-sm font-medium text-[#f2efeb] whitespace-nowrap">
                         {project.destination}
                       </div>
+                      {project.purpose && (
+                        <>
+                          <span className="text-[rgba(242,239,235,0.3)] text-xs">·</span>
+                          <div className="text-xs font-medium text-[rgba(242,239,235,0.85)] whitespace-nowrap">
+                            {project.purpose}
+                          </div>
+                        </>
+                      )}
                       <span className="text-[rgba(242,239,235,0.3)] text-xs">·</span>
                       <div className="text-xs text-[rgba(242,239,235,0.7)] font-mono-num whitespace-nowrap">
                         총 {rows.length}명 (준비 {subPreparing} / 출장중 {subActive} / 완료 {subCompleted})
@@ -396,12 +334,9 @@ export function ProjectScheduleView({
                             const rowExtensions = getAssignmentExtensions(row).filter(
                               (ext) => ext.startDate || ext.endDate
                             );
-                            const pDays = calculatePlannedDaysWithExtension(
+                            const pDays = calculateTripDays(
                               row.plannedStartDate,
-                              row.plannedEndDate,
-                              row.extendedStartDate,
-                              row.extendedEndDate,
-                              rowExtensions
+                              row.plannedEndDate
                             );
                             const aDays = calculateTripDays(
                               row.actualStartDate,

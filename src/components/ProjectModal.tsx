@@ -24,6 +24,7 @@ export function ProjectModal({
   const [vehicleModel, setVehicleModel] = useState('');
   const [stage, setStage] = useState('');
   const [destination, setDestination] = useState('');
+  const [purpose, setPurpose] = useState('');
   const [copyFromProjectId, setCopyFromProjectId] = useState('');
 
   useEffect(() => {
@@ -32,12 +33,14 @@ export function ProjectModal({
       setVehicleModel(editingProject.vehicleModel);
       setStage(editingProject.stage);
       setDestination(editingProject.destination);
+      setPurpose(editingProject.purpose || '');
       setCopyFromProjectId('');
     } else {
       setYear(2026);
       setVehicleModel('');
       setStage('[FRM]');
       setDestination('');
+      setPurpose('');
       setCopyFromProjectId('');
     }
   }, [editingProject, open]);
@@ -53,6 +56,7 @@ export function ProjectModal({
         vehicleModel: vehicleModel.trim(),
         stage: stage.trim(),
         destination: destination.trim(),
+        purpose: purpose.trim(),
       },
       editingProject ? undefined : copyFromProjectId || undefined
     );
@@ -96,6 +100,20 @@ export function ProjectModal({
               />
             </div>
             <div className="col-span-2">
+              <label className="block text-xs font-medium text-[rgba(242,239,235,0.8)] mb-1">출장지 (국가/거점)</label>
+              <input
+                type="text"
+                required
+                value={destination}
+                onChange={(e) => setDestination(e.target.value)}
+                placeholder="예: 체코 [트지네츠], 인도 [만누르]"
+                className="w-full px-3 py-2 text-sm bg-black/40 border border-[rgba(242,239,235,0.2)] rounded text-[#f2efeb] focus:outline-none focus:ring-2 focus:ring-[#3b82f6]"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
               <label className="block text-xs font-medium text-[rgba(242,239,235,0.8)] mb-1">차종 (프로젝트명)</label>
               <input
                 type="text"
@@ -106,27 +124,25 @@ export function ProjectModal({
                 className="w-full px-3 py-2 text-sm bg-black/40 border border-[rgba(242,239,235,0.2)] rounded text-[#f2efeb] focus:outline-none focus:ring-2 focus:ring-[#3b82f6]"
               />
             </div>
+            <div>
+              <label className="block text-xs font-medium text-[rgba(242,239,235,0.8)] mb-1">아이템 (FRM, CCB, 그외)</label>
+              <input
+                type="text"
+                value={stage}
+                onChange={(e) => setStage(e.target.value)}
+                placeholder="예: [FRM], [CCB], [그외]"
+                className="w-full px-3 py-2 text-sm bg-black/40 border border-[rgba(242,239,235,0.2)] rounded text-[#f2efeb] focus:outline-none focus:ring-2 focus:ring-[#3b82f6]"
+              />
+            </div>
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-[rgba(242,239,235,0.8)] mb-1">아이템 (FRM, CCB, 그외)</label>
+            <label className="block text-xs font-medium text-[rgba(242,239,235,0.8)] mb-1">출장목적</label>
             <input
               type="text"
-              value={stage}
-              onChange={(e) => setStage(e.target.value)}
-              placeholder="예: [FRM], [CCB], [그외]"
-              className="w-full px-3 py-2 text-sm bg-black/40 border border-[rgba(242,239,235,0.2)] rounded text-[#f2efeb] focus:outline-none focus:ring-2 focus:ring-[#3b82f6]"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-[rgba(242,239,235,0.8)] mb-1">출장지 (국가/거점)</label>
-            <input
-              type="text"
-              required
-              value={destination}
-              onChange={(e) => setDestination(e.target.value)}
-              placeholder="예: 체코 [트지네츠], 인도 [만누르]"
+              value={purpose}
+              onChange={(e) => setPurpose(e.target.value)}
+              placeholder="예: M단계 라인 셋업 및 양산 안정화 지원"
               className="w-full px-3 py-2 text-sm bg-black/40 border border-[rgba(242,239,235,0.2)] rounded text-[#f2efeb] focus:outline-none focus:ring-2 focus:ring-[#3b82f6]"
             />
           </div>

@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { Plus, Pencil, Trash2, Search, X, ArrowUpDown, ArrowUp, ArrowDown } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Pencil, Trash2, X, ArrowUpDown, ArrowUp, ArrowDown } from 'lucide-react';
 import { Project, TeamMember, TripAssignment } from '../types/trip';
 import { calculateTripDays, generateId } from '../utils/dateUtils';
 
@@ -7,6 +7,8 @@ interface TeamMembersViewProps {
   teamMembers: TeamMember[];
   projects: Project[];
   assignments: TripAssignment[];
+  searchQuery: string;
+  openAddSignal: number;
   onSaveMember: (member: TeamMember, isNew: boolean) => void;
   onDeleteMember: (memberId: string) => void;
   onNavigateToProject: (projectId: string) => void;
@@ -16,14 +18,16 @@ export function TeamMembersView({
   teamMembers,
   projects,
   assignments,
+  searchQuery,
+  openAddSignal,
   onSaveMember,
   onDeleteMember,
   onNavigateToProject,
 }: TeamMembersViewProps) {
-  const [searchQuery, setSearchQuery] = useState('');
   const [nameSortOrder, setNameSortOrder] = useState<'asc' | 'desc' | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingMember, setEditingMember] = useState<TeamMember | null>(null);
+  const lastAddSignalRef = useRef(openAddSignal);
 
   const [name, setName] = useState('');
   const [position, setPosition] = useState('');
@@ -48,6 +52,13 @@ export function TeamMembersView({
     setNote('');
     setModalOpen(true);
   };
+
+  useEffect(() => {
+    if (openAddSignal !== lastAddSignalRef.current) {
+      lastAddSignalRef.current = openAddSignal;
+      openAdd();
+    }
+  }, [openAddSignal]);
 
   const openEdit = (m: TeamMember) => {
     setEditingMember(m);
@@ -100,38 +111,6 @@ export function TeamMembersView({
 
   return (
     <div className="space-y-5">
-      <div className="bg-[rgba(255,255,255,0.02)] border border-[rgba(242,239,235,0.1)] rounded px-5 py-4 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h2 className="text-sm font-bold text-[#f2efeb]">
-            DSC 선행기술팀 인원 관리
-          </h2>
-          <p className="text-xs text-[rgba(242,239,235,0.5)] mt-0.5">
-            선행기술팀(디에스시) 소속 인원을 추가·수정·삭제하고 개인별 누적 출장 현황을 확인합니다.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="relative">
-            <Search className="w-3.5 h-3.5 text-[rgba(242,239,235,0.4)] absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="성명, 직급, 담당업무 검색"
-              className="pl-8 pr-3 py-1.5 text-xs bg-[rgba(0,0,0,0.3)] border border-[rgba(242,239,235,0.15)] rounded text-[#f2efeb] placeholder:text-[rgba(242,239,235,0.4)] w-52 focus:outline-none focus:ring-2 focus:ring-[#3b82f6]"
-            />
-          </div>
-          <button
-            type="button"
-            onClick={openAdd}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#3b82f6] hover:bg-blue-600 rounded transition-colors whitespace-nowrap shadow-xs"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>팀원 추가</span>
-          </button>
-        </div>
-      </div>
-
       <div className="bg-[rgba(255,255,255,0.02)] border border-[rgba(242,239,235,0.1)] rounded overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-sm">

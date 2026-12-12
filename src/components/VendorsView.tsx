@@ -1,10 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Plus,
   Copy,
   Pencil,
   Trash2,
-  Search,
   X,
   UserPlus,
   ArrowUpDown,
@@ -18,6 +16,9 @@ interface VendorsViewProps {
   vendors: VendorPerson[];
   projects: Project[];
   assignments: TripAssignment[];
+  searchQuery: string;
+  companyFilter: string;
+  openAddSignal: number;
   onSaveVendor: (vendor: VendorPerson, isNew: boolean) => void;
   onDeleteVendor: (vendorId: string) => void;
   onAssignVendorToProject: (vendor: VendorPerson, projectId: string) => void;
@@ -27,14 +28,16 @@ export function VendorsView({
   vendors,
   projects,
   assignments,
+  searchQuery,
+  companyFilter,
+  openAddSignal,
   onSaveVendor,
   onDeleteVendor,
   onAssignVendorToProject,
 }: VendorsViewProps) {
-  const [searchQuery, setSearchQuery] = useState('');
-  const [companyFilter, setCompanyFilter] = useState('all');
   const [sortField, setSortField] = useState<'company' | 'name' | null>(null);
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
+  const lastAddSignalRef = useRef(openAddSignal);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [modalTitle, setModalTitle] = useState('협력업체 인원 등록');
@@ -107,6 +110,13 @@ export function VendorsView({
     setModalOpen(true);
   };
 
+  useEffect(() => {
+    if (openAddSignal !== lastAddSignalRef.current) {
+      lastAddSignalRef.current = openAddSignal;
+      openAdd();
+    }
+  }, [openAddSignal]);
+
   const openEdit = (v: VendorPerson) => {
     setEditingVendorId(v.id);
     setModalTitle('협력업체 인원 수정');
@@ -165,50 +175,6 @@ export function VendorsView({
 
   return (
     <div className="space-y-5">
-      <div className="bg-[rgba(255,255,255,0.02)] border border-[rgba(242,239,235,0.1)] rounded px-5 py-4 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h2 className="text-sm font-bold text-[#f2efeb]">협력업체 인원 명단 관리</h2>
-          <p className="text-xs text-[rgba(242,239,235,0.5)] mt-0.5">
-            업체 인원 명단을 생성하고 기존 내용을 복사하여 빠르게 추가·수정·삭제할 수 있습니다.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="relative">
-            <Search className="w-3.5 h-3.5 text-[rgba(242,239,235,0.4)] absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="업체명, 성명, 업무 검색"
-              className="pl-8 pr-3 py-1.5 text-xs bg-[rgba(0,0,0,0.3)] border border-[rgba(242,239,235,0.15)] rounded text-[#f2efeb] placeholder:text-[rgba(242,239,235,0.4)] w-48 focus:outline-none focus:ring-2 focus:ring-[#3b82f6]"
-            />
-          </div>
-
-          <select
-            value={companyFilter}
-            onChange={(e) => setCompanyFilter(e.target.value)}
-            className="px-3 py-1.5 text-xs border border-[rgba(242,239,235,0.2)] rounded bg-[#18181b] text-[#f2efeb] focus:outline-none focus:ring-2 focus:ring-[#3b82f6]"
-          >
-            <option value="all">전체 업체 ({vendors.length}명)</option>
-            {companies.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
-
-          <button
-            type="button"
-            onClick={openAdd}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#3b82f6] hover:bg-blue-600 rounded transition-colors whitespace-nowrap shadow-xs"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>업체 인원 추가</span>
-          </button>
-        </div>
-      </div>
-
       <div className="bg-[rgba(255,255,255,0.02)] border border-[rgba(242,239,235,0.1)] rounded overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-sm">

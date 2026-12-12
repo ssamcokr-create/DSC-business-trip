@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Menu, Plus, RotateCcw, AlertTriangle, Save, KeyRound } from 'lucide-react';
+import { Menu, AlertTriangle, Search, Plus } from 'lucide-react';
 import {
   AppDatabase,
   AuthBackupSnapshot,
@@ -12,6 +12,8 @@ import {
 } from './types/trip';
 import {
   applyAutoStatuses,
+  calculatePlannedDaysWithExtension,
+  calculateTripDays,
   computeAutoTripStatus,
   generateId,
   getAssignmentExtensions,
@@ -85,6 +87,24 @@ export default function App() {
   const [passwordSettingsOpen, setPasswordSettingsOpen] = useState(false);
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  // Project Schedule Header Filter States
+  const [projectSearchQuery, setProjectSearchQuery] = useState('');
+  const [projectStatusFilter, setProjectStatusFilter] = useState<'all' | TripStatus>('all');
+  const [projectOnlyInternal, setProjectOnlyInternal] = useState(false);
+  const [projectHideCompletedRosters, setProjectHideCompletedRosters] = useState(true);
+  const [projectManualRosterVisibility, setProjectManualRosterVisibility] = useState<
+    Record<string, boolean>
+  >({});
+
+  // Team Members Header States
+  const [teamSearchQuery, setTeamSearchQuery] = useState('');
+  const [teamAddSignal, setTeamAddSignal] = useState(0);
+
+  // Vendors Header States
+  const [vendorSearchQuery, setVendorSearchQuery] = useState('');
+  const [vendorCompanyFilter, setVendorCompanyFilter] = useState('all');
+  const [vendorAddSignal, setVendorAddSignal] = useState(0);
 
   useEffect(() => {
     dbRef.current = db;
@@ -497,12 +517,111 @@ export default function App() {
     [currentDb]
   );
 
-  const tabTitles: Record<WorkspaceTab, string> = {
-    dashboard: '선행기술팀 전체 해외출장 현황',
-    projects: '프로젝트별 출장 일정표',
-    team: '선행기술팀 인원 관리',
-    vendors: '협력업체 인원 명단 관리',
-  };
+  const vendorCompanies = useMemo(() => {
+    const set = new Set(currentDb.vendors.map((v) => v.company));
+    return Array.from(set).sort();
+  }, [currentDb.vendors]);
+
+  const dashboardKpi = useMemo(() => {
+    const visibleProjectIds = new Set(
+      currentDb.projects
+        .filter((p) => selectedYear === 'all' || p.year === selectedYear)
+        .map((p) => p.id)
+    );
+    const filtered = currentDb.assignments.filter((a) => visibleProjectIds.has(a.projectId));
+
+    let plannedHeadcount = 0;
+    let actualHeadcount = 0;
+    let internalPlannedHeadcount = 0;
+    let internalActualHeadcount = 0;
+    let vendorPlannedHeadcount = 0;
+    let vendorActualHeadcount = 0;
+
+    let plannedDays = 0;
+    let actualDays = 0;
+    let internalPlannedDays = 0;
+    let internalActualDays = 0;
+    let vendorPlannedDays = 0;
+    let vendorActualDays = 0;
+
+    let preparingCount = 0;
+    let activeCount = 0;
+    let completedCount = 0;
+    let internalPreparingCount = 0;
+    let internalActiveCount = 0;
+    let internalCompletedCount = 0;
+    let vendorPreparingCount = 0;
+    let vendorActiveCount = 0;
+    let vendorCompletedCount = 0;
+
+    for (const a of filtered) {
+      const isInternal = a.personType === 'internal';
+      plannedHeadcount += a.plannedHeadcount;
+      actualHeadcount += a.actualHeadcount;
+
+      const pDays = calculatePlannedDaysWithExtension(
+        a.plannedStartDate,
+        a.plannedEndDate,
+        a.extendedStartDate,
+        a.extendedEndDate,
+        getAssignmentExtensions(a)
+      );
+      const aDays = calculateTripDays(a.actualStartDate, a.actualEndDate);
+      plannedDays += pDays;
+      actualDays += aDays;
+
+      if (isInternal) {
+        internalPlannedHeadcount += a.plannedHeadcount;
+        internalActualHeadcount += a.actualHeadcount;
+        internalPlannedDays += pDays;
+        internalActualDays += aDays;
+      } else {
+        vendorPlannedHeadcount += a.plannedHeadcount;
+        vendorActualHeadcount += a.actualHeadcount;
+        vendorPlannedDays += pDays;
+        vendorActualDays += aDays;
+      }
+
+      if (a.status === '준비중') {
+        preparingCount += 1;
+        if (isInternal) internalPreparingCount += 1;
+        else vendorPreparingCount += 1;
+      } else if (a.status === '출장중') {
+        activeCount += 1;
+        if (isInternal) internalActiveCount += 1;
+        else vendorActiveCount += 1;
+      } else if (a.status === '완료') {
+        completedCount += 1;
+        if (isInternal) internalCompletedCount += 1;
+        else vendorCompletedCount += 1;
+      }
+    }
+
+    return {
+      totalRows: filtered.length,
+      plannedHeadcount,
+      actualHeadcount,
+      internalPlannedHeadcount,
+      internalActualHeadcount,
+      vendorPlannedHeadcount,
+      vendorActualHeadcount,
+      plannedDays,
+      actualDays,
+      internalPlannedDays,
+      internalActualDays,
+      vendorPlannedDays,
+      vendorActualDays,
+      preparingCount,
+      activeCount,
+      completedCount,
+      internalPreparingCount,
+      internalActiveCount,
+      internalCompletedCount,
+      vendorPreparingCount,
+      vendorActiveCount,
+      vendorCompletedCount,
+    };
+  }, [currentDb.projects, currentDb.assignments, selectedYear]);
 
   // Assignment handlers
   const handleSaveAssignment = (updated: TripAssignment) => {
@@ -897,7 +1016,7 @@ export default function App() {
     : null;
 
   return (
-    <div className="min-h-screen flex bg-[#111113] text-[#f2efeb]">
+    <div className="h-screen overflow-hidden flex bg-[#111113] text-[#f2efeb]">
       <Sidebar
         activeTab={activeTab}
         onSelectTab={(tab) => {
@@ -916,79 +1035,348 @@ export default function App() {
         counts={counts}
         onDownloadBackup={handleDownloadBackup}
         onUploadBackup={handleUploadBackup}
+        onManualSave={handleManualSave}
+        onResetToSample={handleResetToSample}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
       />
 
-      <div className="flex-1 min-w-0 flex flex-col">
-        {/* Clean 3-zone Top Header */}
-        <header className="sticky top-0 z-30 bg-[#111113] border-b border-[rgba(242,239,235,0.1)] px-5 lg:px-8 h-16 flex items-center justify-between gap-6">
-          <div className="flex items-center gap-3 min-w-0">
+      <div className="flex-1 min-w-0 flex flex-col h-full overflow-hidden">
+        {/* Clean Top Header */}
+        <header className="shrink-0 z-30 bg-[#111113] border-b border-[rgba(242,239,235,0.1)] px-4 lg:px-6 py-2.5 min-h-16 flex flex-wrap items-center justify-between gap-3">
+          <div
+            className={`flex items-center gap-2.5 min-w-0 ${
+              activeTab === 'dashboard' && !loading && db ? 'flex-1' : 'flex-wrap'
+            }`}
+          >
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden p-1.5 rounded text-[rgba(242,239,235,0.6)] hover:bg-white/5"
+              className="lg:hidden p-1.5 rounded text-[rgba(242,239,235,0.6)] hover:bg-white/5 shrink-0"
               aria-label="메뉴 열기"
             >
               <Menu className="w-5 h-5" />
             </button>
-            <h1 className="text-sm font-bold text-[#f2efeb] truncate whitespace-nowrap">
-              {tabTitles[activeTab]}
-            </h1>
+
+            {activeTab === 'dashboard' && !loading && db && (
+              <div className="flex-1 min-w-0 overflow-x-auto">
+                <div className="grid grid-cols-6 gap-2 min-w-[820px]">
+                  <div className="bg-[rgba(255,255,255,0.03)] border border-[rgba(242,239,235,0.1)] rounded px-2.5 py-1.5">
+                    <div className="text-[10px] uppercase tracking-wider text-[rgba(242,239,235,0.5)] truncate">
+                      출장 인원 (계획/실적)
+                    </div>
+                    <div className="mt-0.5 flex items-baseline gap-1 font-mono-num">
+                      <span className="text-lg font-bold text-[#f2efeb]">
+                        {dashboardKpi.plannedHeadcount}
+                      </span>
+                      <span className="text-xs text-[rgba(242,239,235,0.4)]">/</span>
+                      <span className="text-sm font-semibold text-[#3b82f6]">
+                        {dashboardKpi.actualHeadcount}
+                      </span>
+                      <span className="text-[10px] text-[rgba(242,239,235,0.5)]">명</span>
+                    </div>
+                    <div className="mt-1 space-y-0.5 text-[10px] font-mono-num text-[rgba(242,239,235,0.65)] leading-tight">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[rgba(242,239,235,0.45)]">선행기술팀</span>
+                        <span className="text-[#f2efeb]">
+                          {dashboardKpi.internalPlannedHeadcount}/{dashboardKpi.internalActualHeadcount}명
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[rgba(242,239,235,0.45)]">협력업체</span>
+                        <span>
+                          {dashboardKpi.vendorPlannedHeadcount}/{dashboardKpi.vendorActualHeadcount}명
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="bg-[rgba(255,255,255,0.03)] border border-[rgba(242,239,235,0.1)] rounded px-2.5 py-1.5">
+                    <div className="text-[10px] uppercase tracking-wider text-[rgba(242,239,235,0.5)] truncate">
+                      총 출장일수 (계획)
+                    </div>
+                    <div className="mt-0.5 flex items-baseline gap-1 font-mono-num">
+                      <span className="text-lg font-bold text-[#f2efeb]">
+                        {dashboardKpi.plannedDays.toLocaleString()}
+                      </span>
+                      <span className="text-[10px] text-[rgba(242,239,235,0.5)]">일</span>
+                    </div>
+                    <div className="mt-1 space-y-0.5 text-[10px] font-mono-num text-[rgba(242,239,235,0.65)] leading-tight">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[rgba(242,239,235,0.45)]">선행기술팀</span>
+                        <span className="text-[#f2efeb]">
+                          {dashboardKpi.internalPlannedDays.toLocaleString()}일
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[rgba(242,239,235,0.45)]">협력업체</span>
+                        <span>{dashboardKpi.vendorPlannedDays.toLocaleString()}일</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="bg-[rgba(255,255,255,0.03)] border border-[rgba(242,239,235,0.1)] rounded px-2.5 py-1.5">
+                    <div className="text-[10px] uppercase tracking-wider text-[rgba(242,239,235,0.5)] truncate">
+                      총 출장일수 (실적)
+                    </div>
+                    <div className="mt-0.5 flex items-baseline gap-1 font-mono-num">
+                      <span className="text-lg font-bold text-[#f2efeb]">
+                        {dashboardKpi.actualDays.toLocaleString()}
+                      </span>
+                      <span className="text-[10px] text-[rgba(242,239,235,0.5)]">일</span>
+                    </div>
+                    <div className="mt-1 space-y-0.5 text-[10px] font-mono-num text-[rgba(242,239,235,0.65)] leading-tight">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[rgba(242,239,235,0.45)]">선행기술팀</span>
+                        <span className="text-[#f2efeb]">
+                          {dashboardKpi.internalActualDays.toLocaleString()}일
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[rgba(242,239,235,0.45)]">협력업체</span>
+                        <span>{dashboardKpi.vendorActualDays.toLocaleString()}일</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="bg-[rgba(255,255,255,0.03)] border border-[rgba(242,239,235,0.1)] rounded px-2.5 py-1.5">
+                    <div className="text-[10px] uppercase tracking-wider text-[rgba(242,239,235,0.5)] truncate">
+                      출장중 (진행)
+                    </div>
+                    <div className="mt-0.5 flex items-baseline gap-1 font-mono-num">
+                      <span className="text-lg font-bold text-[#10b981]">
+                        {dashboardKpi.activeCount}
+                      </span>
+                      <span className="text-[10px] text-[rgba(242,239,235,0.5)]">명</span>
+                    </div>
+                    <div className="mt-1 space-y-0.5 text-[10px] font-mono-num text-[rgba(242,239,235,0.65)] leading-tight">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[rgba(242,239,235,0.45)]">선행기술팀</span>
+                        <span className="text-[#10b981]">{dashboardKpi.internalActiveCount}명</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[rgba(242,239,235,0.45)]">협력업체</span>
+                        <span>{dashboardKpi.vendorActiveCount}명</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="bg-[rgba(255,255,255,0.03)] border border-[rgba(242,239,235,0.1)] rounded px-2.5 py-1.5">
+                    <div className="text-[10px] uppercase tracking-wider text-[rgba(242,239,235,0.5)] truncate">
+                      준비중 (예정)
+                    </div>
+                    <div className="mt-0.5 flex items-baseline gap-1 font-mono-num">
+                      <span className="text-lg font-bold text-[#f59e0b]">
+                        {dashboardKpi.preparingCount}
+                      </span>
+                      <span className="text-[10px] text-[rgba(242,239,235,0.5)]">명</span>
+                    </div>
+                    <div className="mt-1 space-y-0.5 text-[10px] font-mono-num text-[rgba(242,239,235,0.65)] leading-tight">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[rgba(242,239,235,0.45)]">선행기술팀</span>
+                        <span className="text-[#f59e0b]">{dashboardKpi.internalPreparingCount}명</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[rgba(242,239,235,0.45)]">협력업체</span>
+                        <span>{dashboardKpi.vendorPreparingCount}명</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="bg-[rgba(255,255,255,0.03)] border border-[rgba(242,239,235,0.1)] rounded px-2.5 py-1.5">
+                    <div className="text-[10px] uppercase tracking-wider text-[rgba(242,239,235,0.5)] truncate">
+                      완료 (복귀)
+                    </div>
+                    <div className="mt-0.5 flex items-baseline gap-1 font-mono-num">
+                      <span className="text-lg font-bold text-[#3b82f6]">
+                        {dashboardKpi.completedCount}
+                      </span>
+                      <span className="text-[10px] text-[rgba(242,239,235,0.5)]">명</span>
+                    </div>
+                    <div className="mt-1 space-y-0.5 text-[10px] font-mono-num text-[rgba(242,239,235,0.65)] leading-tight">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[rgba(242,239,235,0.45)]">선행기술팀</span>
+                        <span className="text-[#3b82f6]">{dashboardKpi.internalCompletedCount}명</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[rgba(242,239,235,0.45)]">협력업체</span>
+                        <span>{dashboardKpi.vendorCompletedCount}명</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {activeTab === 'projects' && !loading && db && (
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-[rgba(242,239,235,0.4)] absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={projectSearchQuery}
+                    onChange={(e) => setProjectSearchQuery(e.target.value)}
+                    placeholder="차종, 출장지, 업체, 성명, 업무 검색"
+                    className="pl-8 pr-3 py-1.5 text-xs bg-[rgba(0,0,0,0.3)] border border-[rgba(242,239,235,0.15)] rounded text-[#f2efeb] placeholder:text-[rgba(242,239,235,0.4)] w-52 sm:w-56 focus:outline-none focus:ring-2 focus:ring-[#3b82f6]"
+                  />
+                </div>
+
+                <div className="flex items-center gap-1 p-0.5 bg-[rgba(0,0,0,0.25)] rounded border border-[rgba(242,239,235,0.1)]">
+                  {(['all', '준비중', '출장중', '완료'] as Array<'all' | TripStatus>).map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setProjectStatusFilter(st)}
+                      className={`px-2 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap ${
+                        projectStatusFilter === st
+                          ? 'bg-[#3b82f6] text-white shadow-xs'
+                          : 'text-[rgba(242,239,235,0.6)] hover:text-[#f2efeb]'
+                      }`}
+                    >
+                      {st === 'all' ? '전체 상태' : st}
+                    </button>
+                  ))}
+                </div>
+
+                <label className="inline-flex items-center gap-1.5 text-xs font-medium text-[rgba(242,239,235,0.8)] cursor-pointer select-none whitespace-nowrap">
+                  <input
+                    type="checkbox"
+                    checked={projectOnlyInternal}
+                    onChange={(e) => setProjectOnlyInternal(e.target.checked)}
+                    className="rounded bg-black/40 border-[rgba(242,239,235,0.3)] text-[#3b82f6] focus:ring-[#3b82f6]"
+                  />
+                  <span>선행기술팀만 보기</span>
+                </label>
+
+                <label className="inline-flex items-center gap-1.5 text-xs font-medium text-[rgba(242,239,235,0.8)] cursor-pointer select-none whitespace-nowrap">
+                  <input
+                    type="checkbox"
+                    checked={projectHideCompletedRosters}
+                    onChange={(e) => {
+                      setProjectHideCompletedRosters(e.target.checked);
+                      setProjectManualRosterVisibility({});
+                    }}
+                    className="rounded bg-black/40 border-[rgba(242,239,235,0.3)] text-[#3b82f6] focus:ring-[#3b82f6]"
+                  />
+                  <span>출장완료 프로젝트 인원명단 숨김</span>
+                </label>
+              </div>
+            )}
+
+            {activeTab === 'team' && !loading && db && (
+              <div>
+                <h2 className="text-sm font-bold text-[#f2efeb] whitespace-nowrap">
+                  DSC 선행기술팀 인원 관리
+                </h2>
+                <p className="hidden sm:block text-[11px] text-[rgba(242,239,235,0.5)]">
+                  선행기술팀(디에스시) 소속 인원을 추가·수정·삭제하고 개인별 누적 출장 현황을 확인합니다.
+                </p>
+              </div>
+            )}
+
+            {activeTab === 'vendors' && !loading && db && (
+              <div>
+                <h2 className="text-sm font-bold text-[#f2efeb] whitespace-nowrap">
+                  협력업체 인원 명단 관리
+                </h2>
+                <p className="hidden sm:block text-[11px] text-[rgba(242,239,235,0.5)]">
+                  업체 인원 명단을 생성하고 기존 내용을 복사하여 빠르게 추가·수정·삭제할 수 있습니다.
+                </p>
+              </div>
+            )}
           </div>
 
-          <div className="hidden md:flex items-center gap-4 text-xs text-[rgba(242,239,235,0.5)] whitespace-nowrap shrink-0">
-            <span>조회 기준: {selectedYear === 'all' ? '전체 연도' : `${selectedYear}년`}</span>
-            <span aria-hidden="true">·</span>
-            <span className="font-mono-num">선행기술팀 {currentDb.teamMembers.length}명</span>
-            <span aria-hidden="true">·</span>
-            <span className="font-mono-num">협력업체 {currentDb.vendors.length}명</span>
-          </div>
+          <div className="flex items-center gap-3 shrink-0 ml-auto">
+            <div
+              className={`items-center gap-3 text-xs text-[rgba(242,239,235,0.5)] whitespace-nowrap ${
+                activeTab === 'dashboard' ? 'hidden 2xl:flex' : 'hidden xl:flex'
+              }`}
+            >
+              <span>조회 기준: {selectedYear === 'all' ? '전체 연도' : `${selectedYear}년`}</span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono-num">선행기술팀 {currentDb.teamMembers.length}명</span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono-num">협력업체 {currentDb.vendors.length}명</span>
+            </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setPasswordSettingsOpen(true)}
-              className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[rgba(242,239,235,0.8)] hover:text-white hover:bg-white/5 rounded transition-colors whitespace-nowrap border border-[rgba(242,239,235,0.15)]"
-              title="사용자 접속 비밀번호 설정"
-            >
-              <KeyRound className="w-3.5 h-3.5" />
-              <span>비밀번호 설정</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleManualSave}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[rgba(242,239,235,0.8)] hover:text-white bg-white/5 hover:bg-white/10 rounded transition-colors whitespace-nowrap border border-[rgba(242,239,235,0.15)]"
-              title="SQLite 데이터베이스에 즉시 저장"
-            >
-              <Save className="w-3.5 h-3.5" />
-              <span>저장</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleResetToSample}
-              className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[rgba(242,239,235,0.8)] hover:text-white hover:bg-white/5 rounded transition-colors whitespace-nowrap border border-[rgba(242,239,235,0.15)]"
-              title="초기 데이터 복원"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>초기화</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setEditingProject(null);
-                setProjectModalOpen(true);
-              }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#3b82f6] hover:bg-blue-600 rounded transition-colors whitespace-nowrap shrink-0 shadow-xs"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>프로젝트 추가</span>
-            </button>
+            {activeTab === 'projects' && !loading && db && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingProject(null);
+                  setProjectModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#3b82f6] hover:bg-blue-600 rounded transition-colors whitespace-nowrap shrink-0 shadow-xs"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>새 프로젝트 추가</span>
+              </button>
+            )}
+
+            {activeTab === 'team' && !loading && db && (
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-[rgba(242,239,235,0.4)] absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={teamSearchQuery}
+                    onChange={(e) => setTeamSearchQuery(e.target.value)}
+                    placeholder="성명, 직급, 담당업무 검색"
+                    className="pl-8 pr-3 py-1.5 text-xs bg-[rgba(0,0,0,0.3)] border border-[rgba(242,239,235,0.15)] rounded text-[#f2efeb] placeholder:text-[rgba(242,239,235,0.4)] w-48 sm:w-52 focus:outline-none focus:ring-2 focus:ring-[#3b82f6]"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTeamAddSignal((n) => n + 1)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#3b82f6] hover:bg-blue-600 rounded transition-colors whitespace-nowrap shrink-0 shadow-xs"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>팀원 추가</span>
+                </button>
+              </div>
+            )}
+
+            {activeTab === 'vendors' && !loading && db && (
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-[rgba(242,239,235,0.4)] absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={vendorSearchQuery}
+                    onChange={(e) => setVendorSearchQuery(e.target.value)}
+                    placeholder="업체명, 성명, 업무 검색"
+                    className="pl-8 pr-3 py-1.5 text-xs bg-[rgba(0,0,0,0.3)] border border-[rgba(242,239,235,0.15)] rounded text-[#f2efeb] placeholder:text-[rgba(242,239,235,0.4)] w-44 sm:w-48 focus:outline-none focus:ring-2 focus:ring-[#3b82f6]"
+                  />
+                </div>
+
+                <select
+                  value={vendorCompanyFilter}
+                  onChange={(e) => setVendorCompanyFilter(e.target.value)}
+                  className="px-3 py-1.5 text-xs border border-[rgba(242,239,235,0.2)] rounded bg-[#18181b] text-[#f2efeb] focus:outline-none focus:ring-2 focus:ring-[#3b82f6]"
+                >
+                  <option value="all">전체 업체 ({currentDb.vendors.length}명)</option>
+                  {vendorCompanies.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+
+                <button
+                  type="button"
+                  onClick={() => setVendorAddSignal((n) => n + 1)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#3b82f6] hover:bg-blue-600 rounded transition-colors whitespace-nowrap shrink-0 shadow-xs"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>업체 인원 추가</span>
+                </button>
+              </div>
+            )}
           </div>
         </header>
 
         {/* Main Workspace Content */}
-        <main className="flex-1 p-4 lg:p-6 max-w-[1600px] w-full mx-auto">
+        <main className="flex-1 overflow-y-auto p-4 lg:p-6 w-full">
           {loading || !db ? (
             <div className="space-y-4">
               <div className="grid grid-cols-2 md:grid-cols-6 gap-4">
@@ -1020,6 +1408,17 @@ export default function App() {
                   assignments={currentDb.assignments}
                   selectedYear={selectedYear}
                   focusedProjectId={focusedProjectId}
+                  searchQuery={projectSearchQuery}
+                  statusFilter={projectStatusFilter}
+                  onlyInternal={projectOnlyInternal}
+                  hideCompletedRosters={projectHideCompletedRosters}
+                  manualRosterVisibility={projectManualRosterVisibility}
+                  onToggleProjectRoster={(projectId, currentlyHidden) =>
+                    setProjectManualRosterVisibility((prev) => ({
+                      ...prev,
+                      [projectId]: currentlyHidden,
+                    }))
+                  }
                   onAddProject={() => {
                     setEditingProject(null);
                     setProjectModalOpen(true);
@@ -1043,6 +1442,8 @@ export default function App() {
                   teamMembers={currentDb.teamMembers}
                   projects={currentDb.projects}
                   assignments={currentDb.assignments}
+                  searchQuery={teamSearchQuery}
+                  openAddSignal={teamAddSignal}
                   onSaveMember={handleSaveTeamMember}
                   onDeleteMember={handleDeleteTeamMember}
                   onNavigateToProject={navigateToProject}
@@ -1054,6 +1455,9 @@ export default function App() {
                   vendors={currentDb.vendors}
                   projects={currentDb.projects}
                   assignments={currentDb.assignments}
+                  searchQuery={vendorSearchQuery}
+                  companyFilter={vendorCompanyFilter}
+                  openAddSignal={vendorAddSignal}
                   onSaveVendor={handleSaveVendor}
                   onDeleteVendor={handleDeleteVendor}
                   onAssignVendorToProject={handleAssignVendorToProject}

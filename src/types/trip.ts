@@ -28,6 +28,7 @@ export interface Project {
   vehicleModel: string; // 차종 (예: NX5e, SX3i, NI1i, QY2i)
   stage: string; // 구분/단계 (예: [FRM] M단계 지원, [FRM], [CCB], [통풍])
   destination: string; // 출장지 (예: 체코 [트지네츠], 인도 [만누르], 인도 [뱅갈로])
+  purpose?: string; // 출장목적
   order: number;
 }
 

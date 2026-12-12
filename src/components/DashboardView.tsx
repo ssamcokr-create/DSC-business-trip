@@ -19,7 +19,7 @@ interface DashboardViewProps {
   onNavigateToProjects: (projectId?: string) => void;
 }
 
-type MemberFilterStatus = 'all' | TripStatus | '대기';
+type SelectableMemberStatus = TripStatus | '대기';
 
 export function DashboardView({
   projects,
@@ -29,7 +29,7 @@ export function DashboardView({
   onEditAssignment,
   onNavigateToProjects,
 }: DashboardViewProps) {
-  const [memberFilter, setMemberFilter] = useState<MemberFilterStatus>('all');
+  const [selectedStatuses, setSelectedStatuses] = useState<SelectableMemberStatus[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const timelineScrollRef = useRef<HTMLDivElement | null>(null);
   const dragStateRef = useRef<{
@@ -57,55 +57,6 @@ export function DashboardView({
     projects.forEach((p) => map.set(p.id, p));
     return map;
   }, [projects]);
-
-  // Overall KPIs (all personnel + internal DSC breakdown)
-  const kpi = useMemo(() => {
-    let plannedHeadcount = 0;
-    let actualHeadcount = 0;
-    let plannedDays = 0;
-    let actualDays = 0;
-    let preparingCount = 0;
-    let activeCount = 0;
-    let completedCount = 0;
-    let internalPlannedDays = 0;
-    let internalActualDays = 0;
-
-    for (const a of filteredAssignments) {
-      plannedHeadcount += a.plannedHeadcount;
-      actualHeadcount += a.actualHeadcount;
-      const pDays = calculatePlannedDaysWithExtension(
-        a.plannedStartDate,
-        a.plannedEndDate,
-        a.extendedStartDate,
-        a.extendedEndDate,
-        getAssignmentExtensions(a)
-      );
-      const aDays = calculateTripDays(a.actualStartDate, a.actualEndDate);
-      plannedDays += pDays;
-      actualDays += aDays;
-      if (a.personType === 'internal') {
-        internalPlannedDays += pDays;
-        internalActualDays += aDays;
-      }
-      if (a.status === '준비중') preparingCount += 1;
-      else if (a.status === '출장중') activeCount += 1;
-      else if (a.status === '완료') completedCount += 1;
-    }
-
-    return {
-      totalRows: filteredAssignments.length,
-      plannedHeadcount,
-      actualHeadcount,
-      plannedDays,
-      actualDays,
-      diffDays: actualDays - plannedDays,
-      preparingCount,
-      activeCount,
-      completedCount,
-      internalPlannedDays,
-      internalActualDays,
-    };
-  }, [filteredAssignments]);
 
   // Per-DSC-member summary
   const memberSummaries = useMemo(() => {
@@ -223,10 +174,17 @@ export function DashboardView({
     return rows;
   }, [memberSummaries, projectMap]);
 
+  const toggleStatusFilter = (status: SelectableMemberStatus) => {
+    setSelectedStatuses((prev) =>
+      prev.includes(status) ? prev.filter((s) => s !== status) : [...prev, status]
+    );
+  };
+
   const filteredMemberTripRows = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return memberTripRows.filter((item) => {
-      const matchStatus = memberFilter === 'all' || item.status === memberFilter;
+      const matchStatus =
+        selectedStatuses.length === 0 || selectedStatuses.includes(item.status);
       const matchQuery =
         !q ||
         item.member.name.toLowerCase().includes(q) ||
@@ -237,14 +195,24 @@ export function DashboardView({
             .includes(q));
       return matchStatus && matchQuery;
     });
-  }, [memberTripRows, memberFilter, searchQuery]);
+  }, [memberTripRows, selectedStatuses, searchQuery]);
 
-  // Destination & Project summary
+  // Destination & Project summary (exclude projects where all assigned members are 완료)
   const destinationStats = useMemo(() => {
+    const projectCompletionMap = new Map<string, { total: number; completed: number }>();
+    for (const a of filteredAssignments) {
+      const counts = projectCompletionMap.get(a.projectId) || { total: 0, completed: 0 };
+      counts.total += 1;
+      if (a.status === '완료') counts.completed += 1;
+      projectCompletionMap.set(a.projectId, counts);
+    }
+
     const map = new Map<
       string,
       {
+        key: string;
         destination: string;
+        projectLabels: string[];
         totalPeople: number;
         internalPeople: number;
         activeCount: number;
@@ -255,11 +223,18 @@ export function DashboardView({
     >();
 
     for (const a of filteredAssignments) {
+      const prjCounts = projectCompletionMap.get(a.projectId);
+      if (prjCounts && prjCounts.total > 0 && prjCounts.completed === prjCounts.total) {
+        continue;
+      }
+
       const prj = projectMap.get(a.projectId);
       if (!prj) continue;
-      const key = prj.destination;
+      const key = `${prj.destination}__${prj.stage}`;
       const entry = map.get(key) || {
-        destination: key,
+        key,
+        destination: prj.destination,
+        projectLabels: [],
         totalPeople: 0,
         internalPeople: 0,
         activeCount: 0,
@@ -267,6 +242,10 @@ export function DashboardView({
         completedCount: 0,
         plannedDays: 0,
       };
+      const projectLabel = [prj.vehicleModel, prj.stage].filter(Boolean).join(' ').trim();
+      if (projectLabel && !entry.projectLabels.includes(projectLabel)) {
+        entry.projectLabels.push(projectLabel);
+      }
       entry.totalPeople += 1;
       if (a.personType === 'internal') entry.internalPeople += 1;
       if (a.status === '출장중') entry.activeCount += 1;
@@ -282,7 +261,9 @@ export function DashboardView({
       map.set(key, entry);
     }
 
-    return Array.from(map.values()).sort((a, b) => b.totalPeople - a.totalPeople);
+    return Array.from(map.values())
+      .filter((d) => d.completedCount < d.totalPeople)
+      .sort((a, b) => b.totalPeople - a.totalPeople);
   }, [filteredAssignments, projectMap]);
 
   const MONTH_WIDTH_PX = 165;
@@ -425,84 +406,6 @@ export function DashboardView({
 
   return (
     <div className="space-y-6">
-      {/* Top 6-column KPI strip */}
-      <section aria-label="핵심 요약 지표" className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
-        <div className="bg-[rgba(255,255,255,0.02)] border border-[rgba(242,239,235,0.1)] rounded p-4">
-          <div className="text-[11px] uppercase tracking-wider text-[rgba(242,239,235,0.5)]">출장 인원 (계획/실적)</div>
-          <div className="mt-2 flex items-baseline gap-1.5 font-mono-num">
-            <span className="text-2xl font-bold text-[#f2efeb]">{kpi.plannedHeadcount}</span>
-            <span className="text-sm text-[rgba(242,239,235,0.4)]">/</span>
-            <span className="text-lg font-semibold text-[#3b82f6]">{kpi.actualHeadcount}</span>
-            <span className="text-xs text-[rgba(242,239,235,0.5)] ml-0.5">명</span>
-          </div>
-          <div className="mt-1 text-[11px] text-[rgba(242,239,235,0.5)] font-mono-num">
-            총 배정 행 {kpi.totalRows}건
-          </div>
-        </div>
-
-        <div className="bg-[rgba(255,255,255,0.02)] border border-[rgba(242,239,235,0.1)] rounded p-4">
-          <div className="text-[11px] uppercase tracking-wider text-[rgba(242,239,235,0.5)]">총 출장일수 (계획)</div>
-          <div className="mt-2 flex items-baseline gap-1 font-mono-num">
-            <span className="text-2xl font-bold text-[#f2efeb]">
-              {kpi.plannedDays.toLocaleString()}
-            </span>
-            <span className="text-xs text-[rgba(242,239,235,0.5)]">일</span>
-          </div>
-          <div className="mt-1 text-[11px] text-[rgba(242,239,235,0.5)] font-mono-num">
-            선행기술팀 {kpi.internalPlannedDays.toLocaleString()}일
-          </div>
-        </div>
-
-        <div className="bg-[rgba(255,255,255,0.02)] border border-[rgba(242,239,235,0.1)] rounded p-4">
-          <div className="text-[11px] uppercase tracking-wider text-[rgba(242,239,235,0.5)]">총 출장일수 (실적)</div>
-          <div className="mt-2 flex items-baseline gap-1 font-mono-num">
-            <span className="text-2xl font-bold text-[#f2efeb]">
-              {kpi.actualDays.toLocaleString()}
-            </span>
-            <span className="text-xs text-[rgba(242,239,235,0.5)]">일</span>
-          </div>
-          <div className="mt-1 text-[11px] font-mono-num text-[rgba(242,239,235,0.5)]">
-            계획대비{' '}
-            <span className={kpi.diffDays >= 0 ? 'text-[#f2efeb]' : 'text-blue-400'}>
-              {kpi.diffDays > 0 ? `+${kpi.diffDays}` : kpi.diffDays}일
-            </span>
-          </div>
-        </div>
-
-        <div className="bg-[rgba(255,255,255,0.02)] border border-[rgba(242,239,235,0.1)] rounded p-4">
-          <div className="text-[11px] uppercase tracking-wider text-[rgba(242,239,235,0.5)]">출장중 (진행)</div>
-          <div className="mt-2 flex items-baseline gap-1 font-mono-num">
-            <span className="text-2xl font-bold text-[#10b981]">{kpi.activeCount}</span>
-            <span className="text-xs text-[rgba(242,239,235,0.5)]">명</span>
-          </div>
-          <div className="mt-1 text-[11px] text-[rgba(242,239,235,0.5)]">
-            선행기술팀 {memberSummaries.filter((m) => m.currentStatus === '출장중').length}명 파견중
-          </div>
-        </div>
-
-        <div className="bg-[rgba(255,255,255,0.02)] border border-[rgba(242,239,235,0.1)] rounded p-4">
-          <div className="text-[11px] uppercase tracking-wider text-[rgba(242,239,235,0.5)]">준비중 (예정)</div>
-          <div className="mt-2 flex items-baseline gap-1 font-mono-num">
-            <span className="text-2xl font-bold text-[#f59e0b]">{kpi.preparingCount}</span>
-            <span className="text-xs text-[rgba(242,239,235,0.5)]">명</span>
-          </div>
-          <div className="mt-1 text-[11px] text-[rgba(242,239,235,0.5)]">
-            선행기술팀 {memberSummaries.filter((m) => m.currentStatus === '준비중').length}명 예정
-          </div>
-        </div>
-
-        <div className="bg-[rgba(255,255,255,0.02)] border border-[rgba(242,239,235,0.1)] rounded p-4">
-          <div className="text-[11px] uppercase tracking-wider text-[rgba(242,239,235,0.5)]">완료 (복귀)</div>
-          <div className="mt-2 flex items-baseline gap-1 font-mono-num">
-            <span className="text-2xl font-bold text-[#3b82f6]">{kpi.completedCount}</span>
-            <span className="text-xs text-[rgba(242,239,235,0.5)]">명</span>
-          </div>
-          <div className="mt-1 text-[11px] text-[rgba(242,239,235,0.5)]">
-            실적 정산 및 복귀 완료
-          </div>
-        </div>
-      </section>
-
       {/* Main Team Member Overseas Trip Status Table */}
       <section className="bg-[rgba(255,255,255,0.02)] border border-[rgba(242,239,235,0.1)] rounded overflow-hidden">
         <div className="px-5 py-4 border-b border-[rgba(242,239,235,0.1)] flex flex-wrap items-center justify-between gap-4">
@@ -510,9 +413,6 @@ export function DashboardView({
             <h2 className="text-sm font-bold text-[#f2efeb]">
               선행기술팀 인원 전체 해외출장 현황
             </h2>
-            <p className="text-xs text-[rgba(242,239,235,0.5)] mt-0.5">
-              소속 인원별 현재 출장 상태, 배정 프로젝트, 계획·실적 출장일수를 한눈에 확인하고 일정을 수정할 수 있습니다.
-            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
@@ -528,20 +428,44 @@ export function DashboardView({
             </div>
 
             <div className="flex items-center gap-1 p-1 bg-[rgba(0,0,0,0.2)] rounded border border-[rgba(242,239,235,0.1)]">
-              {(['all', '출장중', '준비중', '완료', '대기'] as MemberFilterStatus[]).map((st) => (
-                <button
-                  key={st}
-                  type="button"
-                  onClick={() => setMemberFilter(st)}
-                  className={`px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap ${
-                    memberFilter === st
-                      ? 'bg-[#3b82f6] text-white shadow-xs'
-                      : 'text-[rgba(242,239,235,0.6)] hover:text-[#f2efeb]'
-                  }`}
-                >
-                  {st === 'all' ? '전체' : st}
-                </button>
-              ))}
+              <button
+                type="button"
+                onClick={() => setSelectedStatuses([])}
+                className={`px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap ${
+                  selectedStatuses.length === 0
+                    ? 'bg-[#3b82f6] text-white shadow-xs'
+                    : 'text-[rgba(242,239,235,0.6)] hover:text-[#f2efeb]'
+                }`}
+              >
+                전체
+              </button>
+              {(['출장중', '준비중', '완료', '대기'] as SelectableMemberStatus[]).map((st) => {
+                const isSelected = selectedStatuses.includes(st);
+                const buttonColorClass =
+                  st === '출장중'
+                    ? isSelected
+                      ? 'bg-emerald-600 text-white shadow-xs'
+                      : 'text-emerald-400 hover:text-emerald-300 hover:bg-emerald-600/15'
+                    : st === '준비중'
+                      ? isSelected
+                        ? 'bg-amber-100/90 text-amber-900 shadow-xs'
+                        : 'text-amber-200/85 hover:text-amber-100 hover:bg-amber-100/15'
+                      : isSelected
+                        ? 'bg-[#3b82f6] text-white shadow-xs'
+                        : 'text-[rgba(242,239,235,0.6)] hover:text-[#f2efeb]';
+
+                return (
+                  <button
+                    key={st}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => toggleStatusFilter(st)}
+                    className={`px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap ${buttonColorClass}`}
+                  >
+                    {st}
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>
@@ -700,20 +624,39 @@ export function DashboardView({
       </section>
 
       {/* Bottom 2-column grid: Timeline Gantt & Destination/Project Summary */}
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1.3fr)_minmax(310px,1fr)] gap-4 lg:gap-6">
         {/* Gantt Timeline */}
-        <section className="xl:col-span-2 bg-[rgba(255,255,255,0.02)] border border-[rgba(242,239,235,0.1)] rounded overflow-hidden">
-          <div className="px-5 py-4 border-b border-[rgba(242,239,235,0.1)] flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h3 className="text-sm font-bold text-[#f2efeb] flex items-center gap-2">
+        <section className="min-w-0 bg-[rgba(255,255,255,0.02)] border border-[rgba(242,239,235,0.1)] rounded overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-[rgba(242,239,235,0.1)] flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+              <h3 className="text-sm font-bold text-[#f2efeb] flex items-center gap-2 whitespace-nowrap">
                 <Calendar className="w-4 h-4 text-[#3b82f6]" />
                 <span>선행기술팀 해외출장 월별 타임라인</span>
               </h3>
-              <p className="text-xs text-[rgba(242,239,235,0.5)] mt-0.5">
-                화면을 좌우로 드래그하거나 이동 버튼을 눌러 과거·현재·미래 일정을 확인합니다.
-              </p>
+              <div className="flex flex-wrap items-center gap-3.5 text-[11px] text-[rgba(242,239,235,0.65)]">
+                <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                  <span className="w-2.5 h-2.5 rounded-xs bg-[#f59e0b] border border-amber-400" />
+                  준비중
+                </span>
+                <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                  <span className="w-2.5 h-2.5 rounded-xs bg-[#10b981]" />
+                  출장중
+                </span>
+                <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                  <span className="w-2.5 h-2.5 rounded-xs bg-[#3b82f6]" />
+                  완료
+                </span>
+                <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                  <span className="w-3.5 h-1 rounded-full bg-white/50" />
+                  실적 기간
+                </span>
+                <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                  <span className="w-px h-3 bg-[#f59e0b]" />
+                  기준일 ({todayLabel})
+                </span>
+              </div>
             </div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 shrink-0">
               <div className="flex items-center gap-1 p-1 bg-[rgba(0,0,0,0.2)] rounded border border-[rgba(242,239,235,0.1)]">
                 <button
                   type="button"
@@ -780,9 +723,15 @@ export function DashboardView({
 
                 {/* Member rows */}
                 <div className="space-y-2.5">
-                  {memberSummaries.map(({ member, trips }) => (
+                  {memberSummaries.map(({ member, trips, currentStatus }) => (
                     <div key={member.id} className="grid grid-cols-[110px_1fr] items-center">
-                      <div className="sticky left-0 z-20 bg-[#111113] text-xs font-medium text-[#f2efeb] truncate pr-2 py-1">
+                      <div
+                        className={`sticky left-0 z-20 text-xs truncate py-1 ${
+                          currentStatus === '출장중'
+                            ? 'bg-[#10b981] text-white font-semibold px-2 rounded-l border-r-4 border-[#111113]'
+                            : 'bg-[#111113] text-[#f2efeb] font-medium pr-2'
+                        }`}
+                      >
                         {member.name}
                       </div>
                       <div className="relative h-7 bg-[rgba(255,255,255,0.01)] rounded border border-[rgba(242,239,235,0.08)]">
@@ -876,91 +825,157 @@ export function DashboardView({
                 </div>
               </div>
             </div>
-
-            <div className="mt-3 pt-3 border-t border-[rgba(242,239,235,0.1)] flex flex-wrap items-center justify-between gap-4 text-[11px] text-[rgba(242,239,235,0.6)]">
-              <div className="flex flex-wrap items-center gap-5">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-3 h-3 rounded bg-[#f59e0b] border border-amber-400" />
-                  준비중
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-3 h-3 rounded bg-[#10b981]" />
-                  출장중
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-3 h-3 rounded bg-[#3b82f6]" />
-                  완료
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-4 h-1 rounded-full bg-white/50" />
-                  실적 기간
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-px h-3 bg-[#f59e0b]" />
-                  기준일 ({todayLabel})
-                </span>
-              </div>
-              <span className="text-[rgba(242,239,235,0.4)]">
-                좌우 드래그하여 {timelineWindow.months[0]?.label} ~{' '}
-                {timelineWindow.months[timelineWindow.months.length - 1]?.label} 이동
-              </span>
-            </div>
           </div>
         </section>
 
         {/* Destination & Project Breakdown */}
-        <section className="bg-[rgba(255,255,255,0.02)] border border-[rgba(242,239,235,0.1)] rounded overflow-hidden flex flex-col">
+        <section className="min-w-0 bg-[rgba(255,255,255,0.02)] border border-[rgba(242,239,235,0.1)] rounded overflow-hidden flex flex-col">
           <div className="px-5 py-4 border-b border-[rgba(242,239,235,0.1)]">
-            <h3 className="text-sm font-bold text-[#f2efeb]">출장지별 인원 현황</h3>
-            <p className="text-xs text-[rgba(242,239,235,0.5)] mt-0.5">
-              해외 거점별 투입 인원(선행기술팀 + 협력업체) 집계
-            </p>
+            <h3 className="text-sm font-bold text-[#f2efeb] whitespace-nowrap">
+              출장지별 인원 현황
+            </h3>
           </div>
-          <div className="p-5 space-y-4 flex-1">
+          <div className="p-4 space-y-3.5 flex-1">
             {destinationStats.length === 0 ? (
               <div className="text-xs text-[rgba(242,239,235,0.4)] text-center py-8">
-                집계할 출장 데이터가 없습니다.
+                진행 중이거나 예정된 출장 현황이 없습니다.
               </div>
             ) : (
-              destinationStats.map((d) => (
-                <div key={d.destination} className="pb-3 border-b border-[rgba(242,239,235,0.06)] last:border-b-0 last:pb-0">
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm font-semibold text-[#f2efeb]">{d.destination}</span>
-                    <span className="text-xs font-mono-num font-semibold text-[rgba(242,239,235,0.9)]">
-                      총 {d.totalPeople}명 (팀 {d.internalPeople}명)
-                    </span>
+              destinationStats.map((d) => {
+                const segments = [
+                  {
+                    key: 'active',
+                    label: '출장중',
+                    count: d.activeCount,
+                    stroke: '#10b981',
+                    dotClass: 'bg-[#10b981]',
+                    textClass: 'text-[#10b981]',
+                  },
+                  {
+                    key: 'preparing',
+                    label: '준비중',
+                    count: d.preparingCount,
+                    stroke: '#f59e0b',
+                    dotClass: 'bg-[#f59e0b]',
+                    textClass: 'text-[#f59e0b]',
+                  },
+                  {
+                    key: 'completed',
+                    label: '완료',
+                    count: d.completedCount,
+                    stroke: '#3b82f6',
+                    dotClass: 'bg-[#3b82f6]',
+                    textClass: 'text-[#3b82f6]',
+                  },
+                ].filter((s) => s.count > 0);
+
+                const size = 68;
+                const strokeWidth = 9;
+                const center = size / 2;
+                const radius = (size - strokeWidth) / 2;
+                const circumference = 2 * Math.PI * radius;
+                let cumulativeLen = 0;
+
+                return (
+                  <div
+                    key={d.key}
+                    className="flex items-center gap-3.5 pb-3.5 border-b border-[rgba(242,239,235,0.06)] last:border-b-0 last:pb-0"
+                  >
+                    <div
+                      className="relative shrink-0"
+                      style={{ width: size, height: size }}
+                      title={`총 ${d.totalPeople}명 (팀 ${d.internalPeople}명) · 계획 ${d.plannedDays}일`}
+                    >
+                      <svg
+                        width={size}
+                        height={size}
+                        viewBox={`0 0 ${size} ${size}`}
+                        className="-rotate-90"
+                        aria-label={`${d.destination} 인원 분포 도넛 그래프`}
+                      >
+                        <circle
+                          cx={center}
+                          cy={center}
+                          r={radius}
+                          fill="none"
+                          stroke="rgba(242,239,235,0.08)"
+                          strokeWidth={strokeWidth}
+                        />
+                        {segments.map((seg) => {
+                          const segLen = (seg.count / d.totalPeople) * circumference;
+                          const dashLength = Math.max(
+                            1,
+                            segLen - (segments.length > 1 ? 1.5 : 0)
+                          );
+                          const dashOffset = -cumulativeLen;
+                          cumulativeLen += segLen;
+
+                          return (
+                            <circle
+                              key={seg.key}
+                              cx={center}
+                              cy={center}
+                              r={radius}
+                              fill="none"
+                              stroke={seg.stroke}
+                              strokeWidth={strokeWidth}
+                              strokeDasharray={`${dashLength} ${circumference}`}
+                              strokeDashoffset={dashOffset}
+                              strokeLinecap="butt"
+                            >
+                              <title>
+                                {seg.label} {seg.count}명 (
+                                {Math.round((seg.count / d.totalPeople) * 100)}%)
+                              </title>
+                            </circle>
+                          );
+                        })}
+                      </svg>
+                      <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none font-mono-num">
+                        <span className="text-[11px] font-bold text-[#f2efeb] leading-none">
+                          {d.totalPeople}명
+                        </span>
+                        <span className="text-[9px] text-[rgba(242,239,235,0.55)] leading-none mt-0.5">
+                          팀 {d.internalPeople}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span
+                          className="min-w-0 truncate text-xs font-semibold text-[#f2efeb]"
+                          title={`${d.destination}${d.projectLabels.length > 0 ? ` (${d.projectLabels.join(', ')})` : ''}`}
+                        >
+                          {d.destination}
+                          {d.projectLabels.length > 0 && (
+                            <span className="ml-1 text-[11px] font-medium text-[#93c5fd]">
+                              ({d.projectLabels.join(', ')})
+                            </span>
+                          )}
+                        </span>
+                        <span className="text-[11px] font-mono-num font-semibold text-[rgba(242,239,235,0.85)] whitespace-nowrap shrink-0">
+                          계획 {d.plannedDays}일
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono-num font-semibold">
+                        {segments.map((seg) => (
+                          <span
+                            key={seg.key}
+                            className={`inline-flex items-center gap-1 ${seg.textClass}`}
+                          >
+                            <span className={`w-2 h-2 rounded-full ${seg.dotClass}`} />
+                            <span>
+                              {seg.label} {seg.count}명
+                            </span>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
                   </div>
-                  <div className="mt-1.5 flex items-center gap-3 text-[11px] text-[rgba(242,239,235,0.5)] font-mono-num">
-                    <span>출장중 {d.activeCount}</span>
-                    <span>·</span>
-                    <span>준비중 {d.preparingCount}</span>
-                    <span>·</span>
-                    <span>완료 {d.completedCount}</span>
-                    <span>·</span>
-                    <span>계획 {d.plannedDays}일</span>
-                  </div>
-                  <div className="mt-2 h-2 bg-[rgba(255,255,255,0.06)] rounded-full overflow-hidden flex">
-                    {d.completedCount > 0 && (
-                      <div
-                        className="bg-[#3b82f6] h-full"
-                        style={{ width: `${(d.completedCount / d.totalPeople) * 100}%` }}
-                      />
-                    )}
-                    {d.activeCount > 0 && (
-                      <div
-                        className="bg-[#10b981] h-full"
-                        style={{ width: `${(d.activeCount / d.totalPeople) * 100}%` }}
-                      />
-                    )}
-                    {d.preparingCount > 0 && (
-                      <div
-                        className="bg-[#f59e0b] h-full"
-                        style={{ width: `${(d.preparingCount / d.totalPeople) * 100}%` }}
-                      />
-                    )}
-                  </div>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         </section>
