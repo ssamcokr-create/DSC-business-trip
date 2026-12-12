@@ -596,7 +596,7 @@ export function TripAssignmentModal({
                   onChange={(e) =>
                     updateScheduleDates(e.target.value, form.plannedEndDate, extensions)
                   }
-                  className="w-full px-3 py-2 text-sm font-mono-num bg-black/40 border border-[rgba(242,239,235,0.2)] rounded text-[#f2efeb] focus:outline-none focus:ring-2 focus:ring-[#3b82f6]"
+                  className="w-full px-3 py-2 text-sm font-mono-num bg-black/40 border border-[rgba(242,239,235,0.2)] rounded text-[#f2efeb] [color-scheme:dark] [&::-webkit-calendar-picker-indicator]:opacity-95 [&::-webkit-calendar-picker-indicator]:cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#3b82f6]"
                 />
               </div>
               <div>
@@ -608,7 +608,7 @@ export function TripAssignmentModal({
                   onChange={(e) =>
                     updateScheduleDates(form.plannedStartDate, e.target.value, extensions)
                   }
-                  className="w-full px-3 py-2 text-sm font-mono-num bg-black/40 border border-[rgba(242,239,235,0.2)] rounded text-[#f2efeb] focus:outline-none focus:ring-2 focus:ring-[#3b82f6]"
+                  className="w-full px-3 py-2 text-sm font-mono-num bg-black/40 border border-[rgba(242,239,235,0.2)] rounded text-[#f2efeb] [color-scheme:dark] [&::-webkit-calendar-picker-indicator]:opacity-95 [&::-webkit-calendar-picker-indicator]:cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#3b82f6]"
                 />
               </div>
             </div>
@@ -754,7 +754,7 @@ export function TripAssignmentModal({
                       actualHeadcount: nextStart || form.actualEndDate ? 1 : 0,
                     });
                   }}
-                  className="w-full px-3 py-2 text-sm font-mono-num bg-black/40 border border-[rgba(242,239,235,0.2)] rounded text-[#f2efeb] focus:outline-none focus:ring-2 focus:ring-[#3b82f6]"
+                  className="w-full px-3 py-2 text-sm font-mono-num bg-black/40 border border-[rgba(242,239,235,0.2)] rounded text-[#f2efeb] [color-scheme:dark] [&::-webkit-calendar-picker-indicator]:opacity-95 [&::-webkit-calendar-picker-indicator]:cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#3b82f6]"
                 />
               </div>
               <div>
@@ -771,7 +771,7 @@ export function TripAssignmentModal({
                       actualHeadcount: form.actualStartDate || nextEnd ? 1 : 0,
                     });
                   }}
-                  className="w-full px-3 py-2 text-sm font-mono-num bg-black/40 border border-[rgba(242,239,235,0.2)] rounded text-[#f2efeb] focus:outline-none focus:ring-2 focus:ring-[#3b82f6]"
+                  className="w-full px-3 py-2 text-sm font-mono-num bg-black/40 border border-[rgba(242,239,235,0.2)] rounded text-[#f2efeb] [color-scheme:dark] [&::-webkit-calendar-picker-indicator]:opacity-95 [&::-webkit-calendar-picker-indicator]:cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#3b82f6]"
                 />
               </div>
             </div>

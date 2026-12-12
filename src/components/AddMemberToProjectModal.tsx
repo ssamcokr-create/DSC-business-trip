@@ -497,7 +497,7 @@ export function AddMemberToProjectModal({
                   type="date"
                   value={plannedStartDate}
                   onChange={(e) => setPlannedStartDate(e.target.value)}
-                  className="w-full px-3 py-2 text-sm font-mono-num bg-black/40 border border-[rgba(242,239,235,0.2)] rounded text-[#f2efeb]"
+                  className="w-full px-3 py-2 text-sm font-mono-num bg-black/40 border border-[rgba(242,239,235,0.2)] rounded text-[#f2efeb] [color-scheme:dark] [&::-webkit-calendar-picker-indicator]:opacity-95 [&::-webkit-calendar-picker-indicator]:cursor-pointer"
                 />
               </div>
               <div>
@@ -507,7 +507,7 @@ export function AddMemberToProjectModal({
                   value={plannedEndDate}
                   min={plannedStartDate || undefined}
                   onChange={(e) => setPlannedEndDate(e.target.value)}
-                  className="w-full px-3 py-2 text-sm font-mono-num bg-black/40 border border-[rgba(242,239,235,0.2)] rounded text-[#f2efeb]"
+                  className="w-full px-3 py-2 text-sm font-mono-num bg-black/40 border border-[rgba(242,239,235,0.2)] rounded text-[#f2efeb] [color-scheme:dark] [&::-webkit-calendar-picker-indicator]:opacity-95 [&::-webkit-calendar-picker-indicator]:cursor-pointer"
                 />
               </div>
             </div>

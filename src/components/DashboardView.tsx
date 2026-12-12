@@ -156,13 +156,7 @@ export function DashboardView({
             trip,
             project: projectMap.get(trip.projectId) || null,
             status: trip.status,
-            plannedDays: calculatePlannedDaysWithExtension(
-              trip.plannedStartDate,
-              trip.plannedEndDate,
-              trip.extendedStartDate,
-              trip.extendedEndDate,
-              getAssignmentExtensions(trip)
-            ),
+            plannedDays: calculateTripDays(trip.plannedStartDate, trip.plannedEndDate),
             actualDays: calculateTripDays(trip.actualStartDate, trip.actualEndDate),
             isFirstForMember: idx === 0,
             memberTripCount: sortedTrips.length,
