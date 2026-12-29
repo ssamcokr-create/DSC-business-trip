@@ -159,6 +159,38 @@ export default function App() {
     void refreshAuthStatus();
   };
 
+  // Save queue & auto-save tracking refs
+  const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const saveVersionRef = useRef(0);
+  const lastSavedVersionRef = useRef(0);
+  const draftGetterRef = useRef<(() => TripAssignment | null) | null>(null);
+  const isFlushingLogoutRef = useRef(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const autoSaveTickRef = useRef<() => void>(() => {});
+  const flushDraftBeforeLockRef = useRef<() => boolean>(() => false);
+
+  const flushAndLockSession = async (message?: string) => {
+    if (isFlushingLogoutRef.current) return;
+    isFlushingLogoutRef.current = true;
+    setIsLoggingOut(true);
+    try {
+      const didEnqueueDraft = flushDraftBeforeLockRef.current();
+      if (
+        !didEnqueueDraft &&
+        authTokenRef.current &&
+        dbRef.current &&
+        saveVersionRef.current > lastSavedVersionRef.current
+      ) {
+        enqueueSave(dbRef.current);
+      }
+      await saveQueueRef.current.catch(() => {});
+    } finally {
+      isFlushingLogoutRef.current = false;
+      setIsLoggingOut(false);
+      lockSession(message);
+    }
+  };
+
   // 15-Minute Inactivity Session Timer
   useEffect(() => {
     if (!authToken) return;
@@ -173,6 +205,17 @@ export default function App() {
 
     return () => clearInterval(interval);
   }, [authToken, inactivityModalOpen]);
+
+  // 5-Minute Automatic Save Interval
+  useEffect(() => {
+    if (!authToken) return;
+    const AUTO_SAVE_INTERVAL_MS = 5 * 60 * 1000;
+    const interval = setInterval(() => {
+      autoSaveTickRef.current();
+    }, AUTO_SAVE_INTERVAL_MS);
+
+    return () => clearInterval(interval);
+  }, [authToken]);
 
   // Multi-user Real-Time Polling Synchronization
   useEffect(() => {
@@ -295,6 +338,15 @@ export default function App() {
               vendors: pendingRecovery.vendors,
               projects: pendingRecovery.projects,
               assignments: synced.assignments,
+              ...(Array.isArray(pendingRecovery.taskOptions)
+                ? { taskOptions: pendingRecovery.taskOptions }
+                : {}),
+              ...(Array.isArray(pendingRecovery.destinationOptions)
+                ? { destinationOptions: pendingRecovery.destinationOptions }
+                : {}),
+              ...(Array.isArray(pendingRecovery.stageOptions)
+                ? { stageOptions: pendingRecovery.stageOptions }
+                : {}),
               updatedAt: pendingRecovery.updatedAt || new Date().toISOString(),
             };
             dbRef.current = restoredDb;
@@ -311,6 +363,11 @@ export default function App() {
             vendors: data.vendors,
             projects: data.projects,
             assignments: synced.assignments,
+            ...(Array.isArray(data.taskOptions) ? { taskOptions: data.taskOptions } : {}),
+            ...(Array.isArray(data.destinationOptions)
+              ? { destinationOptions: data.destinationOptions }
+              : {}),
+            ...(Array.isArray(data.stageOptions) ? { stageOptions: data.stageOptions } : {}),
             updatedAt: data.updatedAt,
           };
           dbRef.current = cleanData;
@@ -338,9 +395,12 @@ export default function App() {
     };
   }, [authToken]);
 
-  const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
-
-  const enqueueSave = (snapshot: AppDatabase, notifyOnSuccess = false) => {
+  const enqueueSave = (
+    snapshot: AppDatabase,
+    notifyOnSuccess = false,
+    successMessage = 'SQLite 데이터베이스에 저장되었습니다.'
+  ) => {
+    const version = saveVersionRef.current;
     saveQueueRef.current = saveQueueRef.current
       .then(async () => {
         const token = authTokenRef.current;
@@ -361,13 +421,16 @@ export default function App() {
           throw new Error('Save failed');
         }
         const savedData = (await res.json()) as AppDatabase;
+        if (version > lastSavedVersionRef.current) {
+          lastSavedVersionRef.current = version;
+        }
         if (savedData && Array.isArray(savedData.projects)) {
           syncEncryptedMirror(savedData);
         } else {
           syncEncryptedMirror(snapshot);
         }
         if (notifyOnSuccess) {
-          showToast('SQLite 데이터베이스에 저장되었습니다.');
+          showToast(successMessage);
         }
       })
       .catch(() => {
@@ -383,6 +446,8 @@ export default function App() {
       const next = synced.changed
         ? { ...updated, assignments: synced.assignments }
         : updated;
+      saveVersionRef.current += 1;
+      dbRef.current = next;
       enqueueSave(next);
       return next;
     });
@@ -471,6 +536,11 @@ export default function App() {
         vendors: result.vendors,
         projects: result.projects,
         assignments: synced.assignments,
+        ...(Array.isArray(result.taskOptions) ? { taskOptions: result.taskOptions } : {}),
+        ...(Array.isArray(result.destinationOptions)
+          ? { destinationOptions: result.destinationOptions }
+          : {}),
+        ...(Array.isArray(result.stageOptions) ? { stageOptions: result.stageOptions } : {}),
         updatedAt: result.updatedAt,
       };
       setDb(normalizedBackup);
@@ -623,8 +693,7 @@ export default function App() {
     };
   }, [currentDb.projects, currentDb.assignments, selectedYear]);
 
-  // Assignment handlers
-  const handleSaveAssignment = (updated: TripAssignment) => {
+  const normalizeAssignment = (updated: TripAssignment): TripAssignment => {
     const extList = getAssignmentExtensions(updated);
     const effectiveStart = getEffectivePlannedStart(
       updated.plannedStartDate,
@@ -655,7 +724,7 @@ export default function App() {
         ? effectiveEnd
         : updated.actualEndDate;
 
-    const syncedUpdated: TripAssignment = {
+    return {
       ...updated,
       extensions: extList,
       extendedStartDate: extList[0]?.startDate || '',
@@ -673,12 +742,86 @@ export default function App() {
         extList
       ),
     };
+  };
+
+  const commitAssignmentDraftIfChanged = (notifyOnSuccess = false): boolean => {
+    const currentDbSnapshot = dbRef.current;
+    const draft = draftGetterRef.current?.();
+    if (!currentDbSnapshot || !draft) return false;
+    if (!draft.company.trim() || !draft.name.trim()) return false;
+
+    const syncedDraft = normalizeAssignment(draft);
+    const existing = currentDbSnapshot.assignments.find((a) => a.id === syncedDraft.id);
+    if (!existing) return false;
+    if (JSON.stringify(existing) === JSON.stringify(syncedDraft)) return false;
+
+    const updated: AppDatabase = {
+      ...currentDbSnapshot,
+      assignments: currentDbSnapshot.assignments.map((a) =>
+        a.id === syncedDraft.id ? syncedDraft : a
+      ),
+    };
+    const synced = applyAutoStatuses(updated.assignments);
+    const next = synced.changed ? { ...updated, assignments: synced.assignments } : updated;
+    saveVersionRef.current += 1;
+    dbRef.current = next;
+    setDb(next);
+    enqueueSave(next, notifyOnSuccess, '변경 내용이 자동 저장되었습니다.');
+    return true;
+  };
+
+  flushDraftBeforeLockRef.current = () => {
+    return commitAssignmentDraftIfChanged(false);
+  };
+
+  autoSaveTickRef.current = () => {
+    if (!authTokenRef.current || !dbRef.current) return;
+    const savedDraft = commitAssignmentDraftIfChanged(true);
+    if (savedDraft) return;
+    if (saveVersionRef.current > lastSavedVersionRef.current) {
+      enqueueSave(dbRef.current, true, '변경 내용이 자동 저장되었습니다.');
+    }
+  };
+
+  // Assignment handlers
+  const handleSaveAssignment = (updated: TripAssignment) => {
+    const syncedUpdated = normalizeAssignment(updated);
     persistDb((prev) => ({
       ...prev,
       assignments: prev.assignments.map((a) => (a.id === syncedUpdated.id ? syncedUpdated : a)),
     }));
     setEditingAssignment(null);
     showToast(`${syncedUpdated.name}님의 출장 일정이 저장되었습니다.`);
+  };
+
+  const handleUpdateTaskOptions = (nextTaskOptions: string[]) => {
+    const normalized = Array.from(
+      new Set(nextTaskOptions.map((item) => item.trim()).filter(Boolean))
+    );
+    persistDb((prev) => ({
+      ...prev,
+      taskOptions: normalized,
+    }));
+  };
+
+  const handleUpdateDestinationOptions = (nextDestinationOptions: string[]) => {
+    const normalized = Array.from(
+      new Set(nextDestinationOptions.map((item) => item.trim()).filter(Boolean))
+    ).sort((a, b) => a.localeCompare(b, 'ko'));
+    persistDb((prev) => ({
+      ...prev,
+      destinationOptions: normalized,
+    }));
+  };
+
+  const handleUpdateStageOptions = (nextStageOptions: string[]) => {
+    const normalized = Array.from(
+      new Set(nextStageOptions.map((item) => item.trim()).filter(Boolean))
+    ).sort((a, b) => a.localeCompare(b, 'ko'));
+    persistDb((prev) => ({
+      ...prev,
+      stageOptions: normalized,
+    }));
   };
 
   const handleCopyAssignment = (row: TripAssignment) => {
@@ -902,7 +1045,7 @@ export default function App() {
       vendorPersonId: vendor.id,
       company: vendor.company,
       name: vendor.name,
-      task: vendor.defaultTask,
+      task: '',
       plannedHeadcount: 1,
       actualHeadcount: 0,
       plannedStartDate: '',
@@ -1029,9 +1172,9 @@ export default function App() {
         onExportCsv={() => setExportModalFormat('csv')}
         onExportPptx={() => setExportModalFormat('pptx')}
         onOpenPasswordSettings={() => setPasswordSettingsOpen(true)}
-        onLockScreen={() =>
-          lockSession('화면이 잠겼습니다. 다시 접속하려면 비밀번호를 입력해 주세요.')
-        }
+        onLockScreen={() => {
+          void flushAndLockSession('화면이 잠겼습니다. 다시 접속하려면 비밀번호를 입력해 주세요.');
+        }}
         counts={counts}
         onDownloadBackup={handleDownloadBackup}
         onUploadBackup={handleUploadBackup}
@@ -1474,6 +1617,10 @@ export default function App() {
         project={editingProjectObj}
         teamMembers={currentDb.teamMembers}
         vendors={currentDb.vendors}
+        allAssignments={currentDb.assignments}
+        taskOptions={currentDb.taskOptions}
+        onUpdateTaskOptions={handleUpdateTaskOptions}
+        draftGetterRef={draftGetterRef}
         onClose={() => setEditingAssignment(null)}
         onSave={handleSaveAssignment}
       />
@@ -1490,6 +1637,10 @@ export default function App() {
         open={projectModalOpen}
         editingProject={editingProject}
         existingProjects={currentDb.projects}
+        destinationOptions={currentDb.destinationOptions}
+        stageOptions={currentDb.stageOptions}
+        onUpdateDestinationOptions={handleUpdateDestinationOptions}
+        onUpdateStageOptions={handleUpdateStageOptions}
         onClose={() => {
           setProjectModalOpen(false);
           setEditingProject(null);
@@ -1538,9 +1689,9 @@ export default function App() {
           });
           showToast('접속 비밀번호가 변경되었으며 자동 복원 백업도 갱신되었습니다.');
         }}
-        onLockScreen={() =>
-          lockSession('화면이 잠겼습니다. 다시 접속하려면 비밀번호를 입력해 주세요.')
-        }
+        onLockScreen={() => {
+          void flushAndLockSession('화면이 잠겼습니다. 다시 접속하려면 비밀번호를 입력해 주세요.');
+        }}
       />
 
       {/* 15-Minute Inactivity Session Check Modal */}
@@ -1561,22 +1712,25 @@ export default function App() {
             <div className="flex items-center justify-end gap-2 pt-2">
               <button
                 type="button"
+                disabled={isLoggingOut}
                 onClick={() => {
-                  lockSession('세션이 종료되었습니다. 다시 접속하려면 비밀번호를 입력해 주세요.');
-                  setInactivityModalOpen(false);
+                  void flushAndLockSession(
+                    '세션이 종료되었습니다. 다시 접속하려면 비밀번호를 입력해 주세요.'
+                  );
                 }}
-                className="px-3.5 py-2 text-xs font-medium text-[rgba(242,239,235,0.8)] bg-transparent border border-[rgba(242,239,235,0.2)] rounded hover:bg-white/5"
+                className="px-3.5 py-2 text-xs font-medium text-[rgba(242,239,235,0.8)] bg-transparent border border-[rgba(242,239,235,0.2)] rounded hover:bg-white/5 disabled:opacity-50"
               >
-                로그아웃
+                {isLoggingOut ? '저장 후 종료 중...' : '로그아웃'}
               </button>
               <button
                 type="button"
+                disabled={isLoggingOut}
                 onClick={() => {
                   sessionStartTimeRef.current = Date.now();
                   setInactivityModalOpen(false);
                   showToast('접속 시간이 15분 연장되었습니다.');
                 }}
-                className="px-3.5 py-2 text-xs font-semibold text-white bg-[#3b82f6] hover:bg-blue-600 rounded shadow-xs"
+                className="px-3.5 py-2 text-xs font-semibold text-white bg-[#3b82f6] hover:bg-blue-600 rounded shadow-xs disabled:opacity-50"
               >
                 계속 유지
               </button>

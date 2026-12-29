@@ -111,37 +111,50 @@ export function TeamMembersView({
 
   return (
     <div className="space-y-5">
-      <div className="bg-[rgba(255,255,255,0.02)] border border-[rgba(242,239,235,0.1)] rounded overflow-hidden">
+      <div className="w-fit max-w-full bg-[rgba(255,255,255,0.02)] border border-[rgba(242,239,235,0.1)] rounded overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-sm">
+          <table className="table-fixed w-[768px] text-left border-collapse text-xs">
+            <colgroup>
+              <col className="w-[40px]" />
+              <col className="w-[70px]" />
+              <col className="w-[82px]" />
+              <col className="w-[110px]" />
+              <col className="w-[110px]" />
+              <col className="w-[132px]" />
+              <col className="w-[92px]" />
+              <col className="w-[80px]" />
+              <col className="w-[52px]" />
+            </colgroup>
             <thead>
-              <tr className="bg-[rgba(255,255,255,0.03)] border-b border-[rgba(242,239,235,0.1)] font-mono-num text-xs font-semibold text-[rgba(242,239,235,0.6)]">
-                <th className="py-3 px-3 text-center whitespace-nowrap w-14">순번</th>
-                <th className="py-3 px-4 whitespace-nowrap">
+              <tr className="bg-[rgba(255,255,255,0.03)] border-b border-[rgba(242,239,235,0.1)] font-mono-num text-[11px] font-semibold text-[rgba(242,239,235,0.6)]">
+                <th className="py-2 px-1 text-center whitespace-nowrap">순번</th>
+                <th className="py-2 px-1.5 whitespace-nowrap">
                   <button
                     type="button"
                     onClick={handleToggleNameSort}
-                    className={`inline-flex items-center gap-1 hover:text-[#f2efeb] transition-colors ${
+                    className={`inline-flex items-center gap-0.5 hover:text-[#f2efeb] transition-colors ${
                       nameSortOrder ? 'text-[#3b82f6] font-bold' : ''
                     }`}
                   >
                     <span>성명</span>
                     {nameSortOrder === 'asc' ? (
-                      <ArrowUp className="w-3.5 h-3.5" />
+                      <ArrowUp className="w-3 h-3" />
                     ) : nameSortOrder === 'desc' ? (
-                      <ArrowDown className="w-3.5 h-3.5" />
+                      <ArrowDown className="w-3 h-3" />
                     ) : (
-                      <ArrowUpDown className="w-3.5 h-3.5 text-[rgba(242,239,235,0.4)]" />
+                      <ArrowUpDown className="w-3 h-3 text-[rgba(242,239,235,0.4)]" />
                     )}
                   </button>
                 </th>
-                <th className="py-3 px-4 whitespace-nowrap">직급 / 직책</th>
-                <th className="py-3 px-4 whitespace-nowrap">주 담당업무</th>
-                <th className="py-3 px-4 whitespace-nowrap">연락처</th>
-                <th className="py-3 px-4 whitespace-nowrap">배정 프로젝트</th>
-                <th className="py-3 px-4 text-right whitespace-nowrap">누적 계획 / 실적</th>
-                <th className="py-3 px-4 whitespace-nowrap">비고</th>
-                <th className="py-3 px-4 text-right whitespace-nowrap">관리</th>
+                <th className="py-2 px-1.5 whitespace-nowrap">직급/직책</th>
+                <th className="py-2 px-1.5 whitespace-nowrap">주 담당업무</th>
+                <th className="py-2 px-1.5 whitespace-nowrap">연락처</th>
+                <th className="py-2 px-1.5 whitespace-nowrap">배정 프로젝트</th>
+                <th className="py-2 px-1.5 text-right leading-tight whitespace-nowrap">
+                  누적<br />계획/실적
+                </th>
+                <th className="py-2 px-1.5 whitespace-nowrap">비고</th>
+                <th className="py-2 px-1.5 text-right whitespace-nowrap">관리</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[rgba(242,239,235,0.05)]">
@@ -166,63 +179,92 @@ export function TeamMembersView({
                     (sum, t) => sum + calculateTripDays(t.actualStartDate, t.actualEndDate),
                     0
                   );
+                  const tripsByYear = new Map<number, Array<{ tripId: string; project: Project }>>();
+                  trips.forEach((t) => {
+                    const p = projectMap.get(t.projectId);
+                    if (!p) return;
+                    const list = tripsByYear.get(p.year) || [];
+                    list.push({ tripId: t.id, project: p });
+                    tripsByYear.set(p.year, list);
+                  });
+                  const sortedYearEntries = Array.from(tripsByYear.entries()).sort(
+                    ([yearA], [yearB]) => yearB - yearA
+                  );
 
                   return (
                     <tr key={member.id} className="hover:bg-[rgba(255,255,255,0.02)] transition-colors">
-                      <td className="py-3 px-3 text-center text-xs font-mono-num text-[rgba(242,239,235,0.5)] whitespace-nowrap">
+                      <td className="py-2 px-1 text-center text-xs font-mono-num text-[rgba(242,239,235,0.5)] whitespace-nowrap">
                         {index + 1}
                       </td>
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        <div className="font-semibold text-[#f2efeb]">{member.name}</div>
+                      <td className="py-2 px-1.5 whitespace-nowrap truncate" title={member.name}>
+                        <div className="font-semibold text-[#f2efeb] truncate">{member.name}</div>
                         {!member.active && (
-                          <span className="text-[11px] text-[rgba(242,239,235,0.4)]">비활성</span>
+                          <span className="text-[10px] text-[rgba(242,239,235,0.4)]">비활성</span>
                         )}
                       </td>
-                      <td className="py-3 px-4 text-xs text-[rgba(242,239,235,0.8)] whitespace-nowrap">
+                      <td
+                        className="py-2 px-1.5 text-xs text-[rgba(242,239,235,0.8)] truncate"
+                        title={member.position || undefined}
+                      >
                         {member.position}
                       </td>
-                      <td className="py-3 px-4 text-xs text-[rgba(242,239,235,0.8)] whitespace-nowrap">
+                      <td
+                        className="py-2 px-1.5 text-xs text-[rgba(242,239,235,0.8)] truncate"
+                        title={member.defaultTask || undefined}
+                      >
                         {member.defaultTask || '-'}
                       </td>
-                      <td className="py-3 px-4 text-xs font-mono-num text-[rgba(242,239,235,0.7)] whitespace-nowrap">
+                      <td
+                        className="py-2 px-1.5 text-[11px] font-mono-num text-[rgba(242,239,235,0.7)] whitespace-nowrap truncate"
+                        title={member.phone || undefined}
+                      >
                         {member.phone || '-'}
                       </td>
-                      <td className="py-3 px-4">
-                        {trips.length === 0 ? (
+                      <td className="py-2 px-1.5 overflow-hidden">
+                        {sortedYearEntries.length === 0 ? (
                           <span className="text-xs text-[rgba(242,239,235,0.4)]">-</span>
                         ) : (
-                          <div className="flex flex-wrap gap-x-2 gap-y-1 text-xs">
-                            {trips.map((t) => {
-                              const p = projectMap.get(t.projectId);
-                              if (!p) return null;
-                              return (
-                                <button
-                                  key={t.id}
-                                  type="button"
-                                  onClick={() => onNavigateToProject(p.id)}
-                                  className="text-[#3b82f6] hover:underline whitespace-nowrap"
-                                >
-                                  {p.vehicleModel} {p.stage}
-                                </button>
-                              );
-                            })}
+                          <div className="space-y-1 text-[11px] leading-tight">
+                            {sortedYearEntries.map(([year, items]) => (
+                              <div key={year} className="flex items-start gap-1.5 min-w-0">
+                                <span className="shrink-0 font-mono-num text-[10px] font-semibold text-[rgba(242,239,235,0.55)] pt-[1px]">
+                                  {year}
+                                </span>
+                                <div className="flex flex-wrap gap-x-1 gap-y-0.5 min-w-0">
+                                  {items.map(({ tripId, project: p }) => (
+                                    <button
+                                      key={tripId}
+                                      type="button"
+                                      onClick={() => onNavigateToProject(p.id)}
+                                      className="max-w-full truncate text-left text-[#3b82f6] hover:underline"
+                                      title={`${p.vehicleModel} ${p.stage}`}
+                                    >
+                                      {p.vehicleModel} {p.stage}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            ))}
                           </div>
                         )}
                       </td>
-                      <td className="py-3 px-4 text-right text-xs font-mono-num whitespace-nowrap">
+                      <td className="py-2 px-1.5 text-right text-[11px] font-mono-num whitespace-nowrap">
                         <span className="font-semibold text-[#f2efeb]">{plannedDays}일</span>
-                        <span className="text-[rgba(242,239,235,0.4)] mx-1">/</span>
+                        <span className="text-[rgba(242,239,235,0.4)] mx-0.5">/</span>
                         <span className="font-semibold text-[#3b82f6]">{actualDays}일</span>
                       </td>
-                      <td className="py-3 px-4 text-xs text-[rgba(242,239,235,0.6)] max-w-[180px] truncate">
+                      <td
+                        className="py-2 px-1.5 text-xs text-[rgba(242,239,235,0.6)] truncate"
+                        title={member.note || undefined}
+                      >
                         {member.note || '-'}
                       </td>
-                      <td className="py-3 px-4 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1">
+                      <td className="py-2 px-1 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-0.5">
                           <button
                             type="button"
                             onClick={() => openEdit(member)}
-                            className="p-1.5 text-[rgba(242,239,235,0.6)] hover:text-[#3b82f6] hover:bg-[rgba(59,130,246,0.1)] rounded"
+                            className="p-1 text-[rgba(242,239,235,0.6)] hover:text-[#3b82f6] hover:bg-[rgba(59,130,246,0.1)] rounded"
                             title="수정"
                             aria-label="팀원 수정"
                           >
@@ -231,7 +273,7 @@ export function TeamMembersView({
                           <button
                             type="button"
                             onClick={() => onDeleteMember(member.id)}
-                            className="p-1.5 text-[rgba(242,239,235,0.4)] hover:text-rose-400 hover:bg-rose-500/10 rounded"
+                            className="p-1 text-[rgba(242,239,235,0.4)] hover:text-rose-400 hover:bg-rose-500/10 rounded"
                             title="삭제"
                             aria-label="팀원 삭제"
                           >

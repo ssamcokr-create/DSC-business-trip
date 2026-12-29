@@ -15,6 +15,11 @@ import {
   saveDatabaseToSqlite,
   updateAccessPassword,
 } from './db/sqlite';
+import {
+  fetchExternalBackupSnapshot,
+  isExternalBackupConfigured,
+  scheduleExternalBackupSync,
+} from './db/externalBackup';
 import type { AppDatabase } from './src/types/trip';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -168,6 +173,20 @@ async function startServer() {
   // Initialize SQLite database and seed/migrate on startup
   loadDatabaseFromSqlite();
 
+  if (!isDatabaseUserModified() && isExternalBackupConfigured()) {
+    const externalSnapshot = await fetchExternalBackupSnapshot();
+    if (externalSnapshot) {
+      const recovered = recoverDatabaseSnapshot(
+        externalSnapshot,
+        externalSnapshot.authBackup ?? null,
+        { allowWhenPasswordConfigured: true, onlyIfSeedState: true }
+      );
+      if (recovered) {
+        console.log('Restored SQLite database from external backup snapshot.');
+      }
+    }
+  }
+
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, storage: 'sqlite' });
   });
@@ -206,6 +225,7 @@ async function startServer() {
       return;
     }
 
+    scheduleExternalBackupSync();
     const token = createSessionToken(1);
     res.status(201).json({
       token,
@@ -268,6 +288,7 @@ async function startServer() {
     }
 
     clearLoginFailures(ip);
+    scheduleExternalBackupSync();
     const token = createSessionToken(recovered.tokenVersion);
     res.status(201).json({
       token,
@@ -370,6 +391,7 @@ async function startServer() {
 
     const { hash, salt } = hashPassword(newPassword);
     const nextVersion = updateAccessPassword(hash, salt);
+    scheduleExternalBackupSync();
     const token = createSessionToken(nextVersion);
     res.json({
       token,
@@ -404,6 +426,7 @@ async function startServer() {
     }
     try {
       const saved = saveDatabaseToSqlite(payload);
+      scheduleExternalBackupSync();
       res.json(saved);
     } catch (error) {
       console.error('SQLite save error:', error);
@@ -414,6 +437,7 @@ async function startServer() {
   app.post('/api/reset', requireAuth, (_req, res) => {
     try {
       const saved = resetDatabaseToSeed();
+      scheduleExternalBackupSync();
       res.json(saved);
     } catch (error) {
       console.error('SQLite reset error:', error);
@@ -469,6 +493,7 @@ async function startServer() {
         authRestored = true;
       }
 
+      scheduleExternalBackupSync();
       res.json({
         ...saved,
         ...(refreshedToken ? { refreshedToken } : {}),

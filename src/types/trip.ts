@@ -86,6 +86,9 @@ export interface AppDatabase {
   vendors: VendorPerson[];
   projects: Project[];
   assignments: TripAssignment[];
+  taskOptions?: string[];
+  destinationOptions?: string[];
+  stageOptions?: string[];
   updatedAt: string;
   authBackup?: AuthBackupSnapshot;
 }

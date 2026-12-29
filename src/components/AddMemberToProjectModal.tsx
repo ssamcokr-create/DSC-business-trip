@@ -70,8 +70,7 @@ export function AddMemberToProjectModal({
       const matchQuery =
         !q ||
         v.name.toLowerCase().includes(q) ||
-        v.company.toLowerCase().includes(q) ||
-        v.defaultTask.toLowerCase().includes(q);
+        v.company.toLowerCase().includes(q);
       return matchCompany && matchQuery;
     });
   }, [vendors, vendorCompanyFilter, searchTerm]);
@@ -90,6 +89,22 @@ export function AddMemberToProjectModal({
     );
   };
 
+  const resetSelections = () => {
+    setMode('team');
+    setSelectedTeamIds([]);
+    setSelectedVendorIds([]);
+    setVendorCompanyFilter('all');
+    setSearchTerm('');
+    setPlannedStartDate('');
+    setPlannedEndDate('');
+    setCustomType('vendor');
+    setCustomCompany('');
+    setCustomName('');
+    setCustomTask('');
+    setCustomCount(1);
+    setAlsoSaveToRoster(true);
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const autoStatus = computeAutoTripStatus(plannedStartDate, plannedEndDate, '준비중');
@@ -106,7 +121,7 @@ export function AddMemberToProjectModal({
           teamMemberId: m.id,
           company: '디에스시',
           name: m.name,
-          task: m.defaultTask,
+          task: '',
           plannedHeadcount: 1,
           actualHeadcount: 0,
           plannedStartDate,
@@ -120,6 +135,7 @@ export function AddMemberToProjectModal({
           note: '',
         }));
       onAddAssignments(created);
+      resetSelections();
       return;
     }
 
@@ -135,7 +151,7 @@ export function AddMemberToProjectModal({
           vendorPersonId: v.id,
           company: v.company,
           name: v.name,
-          task: v.defaultTask,
+          task: '',
           plannedHeadcount: 1,
           actualHeadcount: 0,
           plannedStartDate,
@@ -149,6 +165,7 @@ export function AddMemberToProjectModal({
           note: '',
         }));
       onAddAssignments(created);
+      resetSelections();
       return;
     }
 
@@ -207,6 +224,7 @@ export function AddMemberToProjectModal({
     }));
 
     onAddAssignments(created, newTeamMember, newVendor);
+    resetSelections();
   };
 
   return (
@@ -389,10 +407,6 @@ export function AddMemberToProjectModal({
                             <div className="text-sm font-medium text-[#f2efeb] truncate">
                               {v.company}{' '}
                               <span className="text-[#f2efeb] font-semibold">· {v.name}</span>
-                            </div>
-                            <div className="text-xs text-[rgba(242,239,235,0.6)] truncate">
-                              {v.defaultTask}
-                              {v.specialty ? ` · ${v.specialty}` : ''}
                             </div>
                           </div>
                         </div>

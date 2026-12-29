@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { X, Copy, Calendar, Plus, Trash2 } from 'lucide-react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { X, Copy, Calendar, Plus, Trash2, Pencil, Check, Settings2 } from 'lucide-react';
 import { Project, TeamMember, TripAssignment, TripExtension, VendorPerson } from '../types/trip';
 import {
   calculatePlannedDaysWithExtension,
@@ -18,6 +18,10 @@ interface TripAssignmentModalProps {
   project: Project | null;
   teamMembers: TeamMember[];
   vendors: VendorPerson[];
+  allAssignments: TripAssignment[];
+  taskOptions?: string[];
+  onUpdateTaskOptions: (nextOptions: string[]) => void;
+  draftGetterRef?: React.MutableRefObject<(() => TripAssignment | null) | null>;
   onClose: () => void;
   onSave: (updated: TripAssignment) => void;
 }
@@ -29,12 +33,47 @@ export function TripAssignmentModal({
   project,
   teamMembers,
   vendors,
+  allAssignments,
+  taskOptions,
+  onUpdateTaskOptions,
+  draftGetterRef,
   onClose,
   onSave,
 }: TripAssignmentModalProps) {
   const [form, setForm] = useState<TripAssignment | null>(assignment);
+  const formRef = useRef<TripAssignment | null>(assignment);
   const [isCustomCompany, setIsCustomCompany] = useState(false);
   const [isCustomName, setIsCustomName] = useState(false);
+  const [isCustomTask, setIsCustomTask] = useState(false);
+  const [taskManagerOpen, setTaskManagerOpen] = useState(false);
+  const [newTaskInput, setNewTaskInput] = useState('');
+  const [editingTaskIndex, setEditingTaskIndex] = useState<number | null>(null);
+  const [editingTaskValue, setEditingTaskValue] = useState('');
+  const [taskError, setTaskError] = useState('');
+
+  useEffect(() => {
+    formRef.current = form;
+  }, [form]);
+
+  useEffect(() => {
+    if (!draftGetterRef) return;
+    draftGetterRef.current = () => formRef.current;
+    return () => {
+      draftGetterRef.current = null;
+    };
+  }, [draftGetterRef]);
+
+  const availableTaskOptions = useMemo(() => {
+    if (Array.isArray(taskOptions)) {
+      return taskOptions;
+    }
+    const set = new Set<string>();
+    allAssignments.forEach((a) => {
+      const t = a.task.trim();
+      if (t) set.add(t);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'ko'));
+  }, [taskOptions, allAssignments]);
 
   const vendorCompanies = useMemo(() => {
     const set = new Set(
@@ -50,6 +89,12 @@ export function TripAssignmentModal({
       setForm(null);
       setIsCustomCompany(false);
       setIsCustomName(false);
+      setIsCustomTask(false);
+      setTaskManagerOpen(false);
+      setNewTaskInput('');
+      setEditingTaskIndex(null);
+      setEditingTaskValue('');
+      setTaskError('');
       return;
     }
 
@@ -119,6 +164,7 @@ export function TripAssignmentModal({
     } else {
       setIsCustomName(true);
     }
+    setIsCustomTask(false);
   }, [assignment, registeredCompanies, teamMembers, vendors]);
 
   if (!form) return null;
@@ -351,7 +397,7 @@ export function TripAssignmentModal({
                   ? teamMembers.map((m) => ({
                       id: m.id,
                       name: m.name,
-                      defaultTask: m.defaultTask,
+                      defaultTask: '',
                       subLabel: m.position,
                     }))
                   : vendors
@@ -359,8 +405,8 @@ export function TripAssignmentModal({
                       .map((v) => ({
                         id: v.id,
                         name: v.name,
-                        defaultTask: v.defaultTask,
-                        subLabel: v.specialty,
+                        defaultTask: '',
+                        subLabel: '',
                       }));
 
             const handleCompanySelectChange = (value: string) => {
@@ -390,7 +436,6 @@ export function TripAssignmentModal({
                     name: matchedMember.name,
                     teamMemberId: matchedMember.id,
                     vendorPersonId: undefined,
-                    task: form.task.trim() ? form.task : matchedMember.defaultTask,
                   });
                 } else {
                   setIsCustomName(true);
@@ -417,7 +462,6 @@ export function TripAssignmentModal({
                   name: matchedVendor.name,
                   teamMemberId: undefined,
                   vendorPersonId: matchedVendor.id,
-                  task: form.task.trim() ? form.task : matchedVendor.defaultTask,
                 });
               } else {
                 setIsCustomName(true);
@@ -453,7 +497,6 @@ export function TripAssignmentModal({
                   name: picked.name,
                   teamMemberId: picked.id,
                   vendorPersonId: undefined,
-                  task: form.task.trim() ? form.task : picked.defaultTask,
                 });
               } else {
                 setForm({
@@ -462,7 +505,6 @@ export function TripAssignmentModal({
                   name: picked.name,
                   teamMemberId: undefined,
                   vendorPersonId: picked.id,
-                  task: form.task.trim() ? form.task : picked.defaultTask,
                 });
               }
             };
@@ -549,16 +591,292 @@ export function TripAssignmentModal({
                   )}
                 </div>
 
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium text-[rgba(242,239,235,0.8)] mb-1">
-                    담당업무
-                  </label>
-                  <input
-                    type="text"
-                    value={form.task}
-                    onChange={(e) => setForm({ ...form, task: e.target.value })}
-                    className="w-full px-3 py-2 text-sm bg-black/40 border border-[rgba(242,239,235,0.2)] rounded text-[#f2efeb] focus:outline-none focus:ring-2 focus:ring-[#3b82f6]"
-                  />
+                <div className="sm:col-span-2 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="block text-xs font-medium text-[rgba(242,239,235,0.8)]">
+                      담당업무
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTaskManagerOpen((prev) => !prev);
+                        setEditingTaskIndex(null);
+                        setEditingTaskValue('');
+                        setTaskError('');
+                      }}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border transition-colors whitespace-nowrap ${
+                        taskManagerOpen
+                          ? 'bg-[#3b82f6]/20 text-[#93c5fd] border-[#3b82f6]/50'
+                          : 'bg-white/5 text-[rgba(242,239,235,0.75)] border-[rgba(242,239,235,0.2)] hover:text-white hover:bg-white/10'
+                      }`}
+                    >
+                      <Settings2 className="w-3 h-3" />
+                      <span>{taskManagerOpen ? '항목 관리 닫기' : '항목 추가·수정·삭제'}</span>
+                    </button>
+                  </div>
+
+                  <select
+                    value={isCustomTask ? CUSTOM_OPTION : form.task}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      if (value === CUSTOM_OPTION) {
+                        setIsCustomTask(true);
+                        setForm({
+                          ...form,
+                          task: availableTaskOptions.includes(form.task) ? '' : form.task,
+                        });
+                        return;
+                      }
+                      setIsCustomTask(false);
+                      setForm({ ...form, task: value });
+                    }}
+                    className="w-full px-3 py-2 text-sm border border-[rgba(242,239,235,0.2)] rounded bg-[#18181b] text-[#f2efeb] focus:outline-none focus:ring-2 focus:ring-[#3b82f6]"
+                  >
+                    <option value="">선택 없음</option>
+                    {!isCustomTask && form.task && !availableTaskOptions.includes(form.task) && (
+                      <option value={form.task}>{form.task} (현재값)</option>
+                    )}
+                    {availableTaskOptions.map((task) => (
+                      <option key={task} value={task}>
+                        {task}
+                      </option>
+                    ))}
+                    <option value={CUSTOM_OPTION}>직접 입력</option>
+                  </select>
+
+                  {isCustomTask && (
+                    <input
+                      type="text"
+                      value={form.task}
+                      onChange={(e) => setForm({ ...form, task: e.target.value })}
+                      placeholder="담당업무 직접 입력"
+                      autoFocus
+                      className="w-full px-3 py-2 text-sm bg-black/40 border border-[rgba(242,239,235,0.2)] rounded text-[#f2efeb] placeholder:text-[rgba(242,239,235,0.35)] focus:outline-none focus:ring-2 focus:ring-[#3b82f6]"
+                    />
+                  )}
+
+                  {taskManagerOpen && (
+                    <div className="p-3 rounded bg-black/35 border border-[rgba(242,239,235,0.15)] space-y-2.5">
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={newTaskInput}
+                          onChange={(e) => {
+                            setNewTaskInput(e.target.value);
+                            if (taskError) setTaskError('');
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              const trimmed = newTaskInput.trim();
+                              if (!trimmed) {
+                                setTaskError('추가할 담당업무를 입력해 주세요.');
+                                return;
+                              }
+                              if (availableTaskOptions.includes(trimmed)) {
+                                setTaskError('이미 등록된 담당업무입니다.');
+                                return;
+                              }
+                              onUpdateTaskOptions([...availableTaskOptions, trimmed]);
+                              setIsCustomTask(false);
+                              setForm({ ...form, task: trimmed });
+                              setNewTaskInput('');
+                              setTaskError('');
+                            }
+                          }}
+                          placeholder="새 담당업무 항목 입력"
+                          className="flex-1 min-w-0 px-2.5 py-1.5 text-xs bg-black/40 border border-[rgba(242,239,235,0.2)] rounded text-[#f2efeb] placeholder:text-[rgba(242,239,235,0.35)] focus:outline-none focus:ring-2 focus:ring-[#3b82f6]"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const trimmed = newTaskInput.trim();
+                            if (!trimmed) {
+                              setTaskError('추가할 담당업무를 입력해 주세요.');
+                              return;
+                            }
+                            if (availableTaskOptions.includes(trimmed)) {
+                              setTaskError('이미 등록된 담당업무입니다.');
+                              return;
+                            }
+                            onUpdateTaskOptions([...availableTaskOptions, trimmed]);
+                            setIsCustomTask(false);
+                            setForm({ ...form, task: trimmed });
+                            setNewTaskInput('');
+                            setTaskError('');
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-white bg-[#3b82f6] hover:bg-blue-600 rounded whitespace-nowrap shrink-0"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>추가</span>
+                        </button>
+                      </div>
+
+                      {taskError && (
+                        <div className="text-[11px] text-rose-400">{taskError}</div>
+                      )}
+
+                      <div className="max-h-40 overflow-y-auto divide-y divide-[rgba(242,239,235,0.08)] border border-[rgba(242,239,235,0.1)] rounded bg-black/25">
+                        {availableTaskOptions.length === 0 ? (
+                          <div className="px-3 py-3 text-center text-[11px] text-[rgba(242,239,235,0.45)]">
+                            등록된 담당업무 항목이 없습니다. 위에서 항목을 추가해 주세요.
+                          </div>
+                        ) : (
+                          availableTaskOptions.map((item, idx) => {
+                            const isEditingItem = editingTaskIndex === idx;
+                            return (
+                              <div
+                                key={`${item}_${idx}`}
+                                className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-xs"
+                              >
+                                {isEditingItem ? (
+                                  <>
+                                    <input
+                                      type="text"
+                                      value={editingTaskValue}
+                                      onChange={(e) => {
+                                        setEditingTaskValue(e.target.value);
+                                        if (taskError) setTaskError('');
+                                      }}
+                                      onKeyDown={(e) => {
+                                        if (e.key === 'Enter') {
+                                          e.preventDefault();
+                                          const trimmed = editingTaskValue.trim();
+                                          if (!trimmed) {
+                                            setTaskError('수정할 담당업무 이름을 입력해 주세요.');
+                                            return;
+                                          }
+                                          const duplicate = availableTaskOptions.some(
+                                            (opt, i) => i !== idx && opt === trimmed
+                                          );
+                                          if (duplicate) {
+                                            setTaskError('이미 등록된 담당업무입니다.');
+                                            return;
+                                          }
+                                          const nextList = availableTaskOptions.map((opt, i) =>
+                                            i === idx ? trimmed : opt
+                                          );
+                                          onUpdateTaskOptions(nextList);
+                                          if (form.task === item) {
+                                            setForm({ ...form, task: trimmed });
+                                          }
+                                          setEditingTaskIndex(null);
+                                          setEditingTaskValue('');
+                                          setTaskError('');
+                                        }
+                                        if (e.key === 'Escape') {
+                                          setEditingTaskIndex(null);
+                                          setEditingTaskValue('');
+                                          setTaskError('');
+                                        }
+                                      }}
+                                      autoFocus
+                                      className="flex-1 min-w-0 px-2 py-1 text-xs bg-black/50 border border-[#3b82f6] rounded text-[#f2efeb] focus:outline-none"
+                                    />
+                                    <div className="flex items-center gap-1 shrink-0">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const trimmed = editingTaskValue.trim();
+                                          if (!trimmed) {
+                                            setTaskError('수정할 담당업무 이름을 입력해 주세요.');
+                                            return;
+                                          }
+                                          const duplicate = availableTaskOptions.some(
+                                            (opt, i) => i !== idx && opt === trimmed
+                                          );
+                                          if (duplicate) {
+                                            setTaskError('이미 등록된 담당업무입니다.');
+                                            return;
+                                          }
+                                          const nextList = availableTaskOptions.map((opt, i) =>
+                                            i === idx ? trimmed : opt
+                                          );
+                                          onUpdateTaskOptions(nextList);
+                                          if (form.task === item) {
+                                            setForm({ ...form, task: trimmed });
+                                          }
+                                          setEditingTaskIndex(null);
+                                          setEditingTaskValue('');
+                                          setTaskError('');
+                                        }}
+                                        className="p-1 text-emerald-400 hover:bg-emerald-500/15 rounded"
+                                        title="수정 저장"
+                                        aria-label="수정 저장"
+                                      >
+                                        <Check className="w-3.5 h-3.5" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setEditingTaskIndex(null);
+                                          setEditingTaskValue('');
+                                          setTaskError('');
+                                        }}
+                                        className="p-1 text-[rgba(242,239,235,0.6)] hover:text-white hover:bg-white/10 rounded"
+                                        title="취소"
+                                        aria-label="취소"
+                                      >
+                                        <X className="w-3.5 h-3.5" />
+                                      </button>
+                                    </div>
+                                  </>
+                                ) : (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => setForm({ ...form, task: item })}
+                                      className={`flex-1 min-w-0 text-left truncate hover:text-[#93c5fd] ${
+                                        form.task === item
+                                          ? 'text-[#60a5fa] font-semibold'
+                                          : 'text-[rgba(242,239,235,0.85)]'
+                                      }`}
+                                      title="클릭하여 선택"
+                                    >
+                                      {item}
+                                    </button>
+                                    <div className="flex items-center gap-1 shrink-0">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setEditingTaskIndex(idx);
+                                          setEditingTaskValue(item);
+                                          setTaskError('');
+                                        }}
+                                        className="p-1 text-[rgba(242,239,235,0.6)] hover:text-white hover:bg-white/10 rounded"
+                                        title="항목 수정"
+                                        aria-label={`${item} 수정`}
+                                      >
+                                        <Pencil className="w-3.5 h-3.5" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const nextList = availableTaskOptions.filter(
+                                            (_, i) => i !== idx
+                                          );
+                                          onUpdateTaskOptions(nextList);
+                                          if (form.task === item) {
+                                            setForm({ ...form, task: '' });
+                                          }
+                                          setTaskError('');
+                                        }}
+                                        className="p-1 text-[rgba(242,239,235,0.55)] hover:text-rose-400 hover:bg-rose-500/15 rounded"
+                                        title="항목 삭제"
+                                        aria-label={`${item} 삭제`}
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </button>
+                                    </div>
+                                  </>
+                                )}
+                              </div>
+                            );
+                          })
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             );
@@ -688,7 +1006,7 @@ export function TripAssignmentModal({
                               onChange={(e) =>
                                 handleUpdateExtension(idx, 'startDate', e.target.value)
                               }
-                              className="w-full px-3 py-2 text-sm font-mono-num bg-black/40 border border-[rgba(245,158,11,0.3)] rounded text-[#f2efeb] focus:outline-none focus:ring-2 focus:ring-[#f59e0b]"
+                              className="w-full px-3 py-2 text-sm font-mono-num bg-black/40 border border-[rgba(245,158,11,0.3)] rounded text-[#f2efeb] [color-scheme:dark] [&::-webkit-calendar-picker-indicator]:opacity-95 [&::-webkit-calendar-picker-indicator]:cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#f59e0b]"
                             />
                           </div>
                           <div>
@@ -702,7 +1020,7 @@ export function TripAssignmentModal({
                               onChange={(e) =>
                                 handleUpdateExtension(idx, 'endDate', e.target.value)
                               }
-                              className="w-full px-3 py-2 text-sm font-mono-num bg-black/40 border border-[rgba(245,158,11,0.3)] rounded text-[#f2efeb] focus:outline-none focus:ring-2 focus:ring-[#f59e0b]"
+                              className="w-full px-3 py-2 text-sm font-mono-num bg-black/40 border border-[rgba(245,158,11,0.3)] rounded text-[#f2efeb] [color-scheme:dark] [&::-webkit-calendar-picker-indicator]:opacity-95 [&::-webkit-calendar-picker-indicator]:cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#f59e0b]"
                             />
                           </div>
                         </div>
@@ -843,82 +1161,6 @@ export function TripAssignmentModal({
                     })
                   }
                   className="w-full px-3 py-2 text-sm font-mono-num bg-black/40 border border-[rgba(242,239,235,0.2)] rounded text-[#f2efeb] focus:outline-none focus:ring-2 focus:ring-[#3b82f6]"
-                />
-              </div>
-            </div>
-          </div>
-
-          <div className="pt-4 border-t border-[rgba(242,239,235,0.1)] space-y-3">
-            <div className="text-sm font-semibold text-[#f2efeb]">지그 및 설비 구분</div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              <div>
-                <label className="block text-xs text-[rgba(242,239,235,0.6)] mb-1">지그</label>
-                <input
-                  type="text"
-                  value={form.jig}
-                  placeholder="예: O, 중량지그"
-                  onChange={(e) => setForm({ ...form, jig: e.target.value })}
-                  className="w-full px-3 py-1.5 text-sm bg-black/40 border border-[rgba(242,239,235,0.2)] rounded text-[#f2efeb]"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-[rgba(242,239,235,0.6)] mb-1">CO2 설비</label>
-                <input
-                  type="text"
-                  value={form.equipment.co2}
-                  placeholder="O 또는 내용"
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      equipment: { ...form.equipment, co2: e.target.value },
-                    })
-                  }
-                  className="w-full px-3 py-1.5 text-sm bg-black/40 border border-[rgba(242,239,235,0.2)] rounded text-[#f2efeb]"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-[rgba(242,239,235,0.6)] mb-1">SPOT 설비</label>
-                <input
-                  type="text"
-                  value={form.equipment.spot}
-                  placeholder="O 또는 내용"
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      equipment: { ...form.equipment, spot: e.target.value },
-                    })
-                  }
-                  className="w-full px-3 py-1.5 text-sm bg-black/40 border border-[rgba(242,239,235,0.2)] rounded text-[#f2efeb]"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-[rgba(242,239,235,0.6)] mb-1">LASER 설비</label>
-                <input
-                  type="text"
-                  value={form.equipment.laser}
-                  placeholder="O 또는 내용"
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      equipment: { ...form.equipment, laser: e.target.value },
-                    })
-                  }
-                  className="w-full px-3 py-1.5 text-sm bg-black/40 border border-[rgba(242,239,235,0.2)] rounded text-[#f2efeb]"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="block text-xs text-[rgba(242,239,235,0.6)] mb-1">조립 & 검사</label>
-                <input
-                  type="text"
-                  value={form.equipment.assemblyInspection}
-                  placeholder="O 또는 내용"
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      equipment: { ...form.equipment, assemblyInspection: e.target.value },
-                    })
-                  }
-                  className="w-full px-3 py-1.5 text-sm bg-black/40 border border-[rgba(242,239,235,0.2)] rounded text-[#f2efeb]"
                 />
               </div>
             </div>

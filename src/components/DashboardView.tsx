@@ -29,7 +29,7 @@ export function DashboardView({
   onEditAssignment,
   onNavigateToProjects,
 }: DashboardViewProps) {
-  const [selectedStatuses, setSelectedStatuses] = useState<SelectableMemberStatus[]>([]);
+  const [selectedStatuses, setSelectedStatuses] = useState<SelectableMemberStatus[]>(['출장중']);
   const [searchQuery, setSearchQuery] = useState('');
   const timelineScrollRef = useRef<HTMLDivElement | null>(null);
   const dragStateRef = useRef<{
@@ -182,7 +182,7 @@ export function DashboardView({
       const matchQuery =
         !q ||
         item.member.name.toLowerCase().includes(q) ||
-        (item.trip?.task || item.member.defaultTask).toLowerCase().includes(q) ||
+        (item.trip?.task || '').toLowerCase().includes(q) ||
         (item.project &&
           `${item.project.vehicleModel} ${item.project.stage} ${item.project.destination}`
             .toLowerCase()
@@ -465,17 +465,30 @@ export function DashboardView({
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
+          <table className="w-full min-w-[980px] table-fixed text-left border-collapse">
+            <colgroup>
+              <col className="w-[14%]" />
+              <col className="w-[8%]" />
+              <col className="w-[9%]" />
+              <col className="w-[11%]" />
+              <col className="w-[17.5%]" />
+              <col className="w-[14.5%]" />
+              <col className="w-[17%]" />
+              <col className="w-[9%]" />
+            </colgroup>
             <thead>
               <tr className="bg-[rgba(255,255,255,0.03)] border-b border-[rgba(242,239,235,0.1)] font-mono-num text-[11px] uppercase tracking-wider text-[rgba(242,239,235,0.6)]">
                 <th className="py-3 px-4 whitespace-nowrap">성명 / 직급</th>
-                <th className="py-3 px-4 whitespace-nowrap">주 담당업무</th>
+                <th className="py-2.5 px-2 whitespace-nowrap">주 담당업무</th>
                 <th className="py-3 px-4 whitespace-nowrap">현재 상태</th>
-                <th className="py-3 px-4 whitespace-nowrap">배정 프로젝트 및 출장지</th>
-                <th className="py-3 px-4 whitespace-nowrap">계획일정</th>
-                <th className="py-3 px-4 whitespace-nowrap">실적일정</th>
+                <th className="py-2.5 px-2 leading-tight whitespace-nowrap">
+                  <div>배정 프로젝트</div>
+                  <div className="text-[10px] font-normal">및 출장지</div>
+                </th>
+                <th className="py-2.5 px-2 whitespace-nowrap">계획일정</th>
+                <th className="py-2.5 px-2 whitespace-nowrap">실적일정</th>
                 <th className="py-3 px-4 text-right whitespace-nowrap">계획 / 실적 일수</th>
-                <th className="py-3 px-4 text-right whitespace-nowrap">관리</th>
+                <th className="py-3 px-2 text-right whitespace-nowrap">관리</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[rgba(242,239,235,0.05)] text-sm">
@@ -515,8 +528,11 @@ export function DashboardView({
                             <div className="text-xs text-[rgba(242,239,235,0.5)]">{member.position}</div>
                           )}
                         </td>
-                        <td className="py-3 px-4 text-xs text-[rgba(242,239,235,0.8)] whitespace-nowrap">
-                          {trip?.task || member.defaultTask || '-'}
+                        <td
+                          className="py-2.5 px-2 text-xs text-[rgba(242,239,235,0.8)] truncate"
+                          title={trip?.task || undefined}
+                        >
+                          {trip?.task || '-'}
                         </td>
                         <td className="py-3 px-4 whitespace-nowrap">
                           {status === '대기' ? (
@@ -527,26 +543,29 @@ export function DashboardView({
                             <StatusCell status={status} />
                           )}
                         </td>
-                        <td className="py-3 px-4 whitespace-nowrap">
+                        <td className="py-2.5 px-2">
                           {!project ? (
                             <span className="text-xs text-[rgba(242,239,235,0.4)]">배정된 해외출장 없음</span>
                           ) : (
-                            <div className="flex items-center gap-1.5 text-xs">
+                            <div className="text-xs leading-snug min-w-0">
                               <button
                                 type="button"
                                 onClick={() => onNavigateToProjects(project.id)}
-                                className="font-medium text-[#f2efeb] hover:text-[#3b82f6] hover:underline whitespace-nowrap"
+                                className="block max-w-full truncate font-medium text-[#f2efeb] hover:text-[#3b82f6] hover:underline"
+                                title={`${project.vehicleModel} ${project.stage}`}
                               >
                                 {project.vehicleModel} {project.stage}
                               </button>
-                              <span className="text-[rgba(242,239,235,0.3)]">·</span>
-                              <span className="text-[rgba(242,239,235,0.7)] whitespace-nowrap">
+                              <div
+                                className="text-[11px] text-[rgba(242,239,235,0.65)] truncate"
+                                title={project.destination}
+                              >
                                 {project.destination}
-                              </span>
+                              </div>
                             </div>
                           )}
                         </td>
-                        <td className="py-3 px-4 font-mono-num text-xs text-[rgba(242,239,235,0.8)] whitespace-nowrap">
+                        <td className="py-2.5 px-2 font-mono-num text-[11px] text-[rgba(242,239,235,0.8)] whitespace-nowrap">
                           {trip ? (
                             <>
                               <div>
@@ -555,7 +574,7 @@ export function DashboardView({
                               {getAssignmentExtensions(trip)
                                 .filter((ext) => ext.startDate || ext.endDate)
                                 .map((ext, extIdx) => (
-                                  <div key={extIdx} className="text-[11px] text-[#f59e0b] mt-0.5">
+                                  <div key={extIdx} className="text-[10px] text-[#f59e0b] mt-0.5">
                                     {extIdx + 1}차 연장{' '}
                                     {formatDateRangeCompact(ext.startDate, ext.endDate)}
                                   </div>
@@ -565,7 +584,7 @@ export function DashboardView({
                             '-'
                           )}
                         </td>
-                        <td className="py-3 px-4 font-mono-num text-xs text-[rgba(242,239,235,0.8)] whitespace-nowrap">
+                        <td className="py-2.5 px-2 font-mono-num text-[11px] text-[#3b82f6] whitespace-nowrap">
                           {trip
                             ? formatDateRangeCompact(trip.actualStartDate, trip.actualEndDate)
                             : '-'}
@@ -587,12 +606,12 @@ export function DashboardView({
                             />
                           </div>
                         </td>
-                        <td className="py-3 px-4 text-right whitespace-nowrap">
+                        <td className="py-3 px-2 text-right whitespace-nowrap">
                           {trip ? (
                             <button
                               type="button"
                               onClick={() => onEditAssignment(trip)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#3b82f6] hover:bg-[rgba(59,130,246,0.1)] rounded transition-colors whitespace-nowrap"
+                              className="inline-flex items-center gap-0.5 px-1.5 py-1.5 text-xs font-medium text-[#3b82f6] hover:bg-[rgba(59,130,246,0.1)] rounded transition-colors whitespace-nowrap"
                             >
                               <span>일정 입력</span>
                               <ArrowUpRight className="w-3.5 h-3.5" />

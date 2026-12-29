@@ -45,8 +45,6 @@ export function VendorsView({
 
   const [company, setCompany] = useState('');
   const [name, setName] = useState('');
-  const [defaultTask, setDefaultTask] = useState('');
-  const [specialty, setSpecialty] = useState('');
   const [phone, setPhone] = useState('');
   const [note, setNote] = useState('');
 
@@ -77,9 +75,7 @@ export function VendorsView({
       const matchQuery =
         !q ||
         v.company.toLowerCase().includes(q) ||
-        v.name.toLowerCase().includes(q) ||
-        v.defaultTask.toLowerCase().includes(q) ||
-        v.specialty.toLowerCase().includes(q);
+        v.name.toLowerCase().includes(q);
       return matchCompany && matchQuery;
     });
 
@@ -103,8 +99,6 @@ export function VendorsView({
     setModalTitle('협력업체 인원 신규 등록');
     setCompany(companyFilter !== 'all' ? companyFilter : '');
     setName('');
-    setDefaultTask('');
-    setSpecialty('');
     setPhone('');
     setNote('');
     setModalOpen(true);
@@ -122,8 +116,6 @@ export function VendorsView({
     setModalTitle('협력업체 인원 수정');
     setCompany(v.company);
     setName(v.name);
-    setDefaultTask(v.defaultTask);
-    setSpecialty(v.specialty);
     setPhone(v.phone);
     setNote(v.note);
     setModalOpen(true);
@@ -134,8 +126,6 @@ export function VendorsView({
     setModalTitle(`기존 내용 복사 등록 (${v.company})`);
     setCompany(v.company);
     setName(v.name === '미정' ? '미정' : `${v.name} (복사)`);
-    setDefaultTask(v.defaultTask);
-    setSpecialty(v.specialty);
     setPhone(v.phone);
     setNote(v.note);
     setModalOpen(true);
@@ -146,6 +136,8 @@ export function VendorsView({
       ...v,
       id: generateId('vp'),
       name: v.name === '미정' ? '미정' : `${v.name} (복사)`,
+      defaultTask: '',
+      specialty: '',
     };
     onSaveVendor(cloned, true);
   };
@@ -157,8 +149,8 @@ export function VendorsView({
       id: editingVendorId || generateId('vp'),
       company: company.trim(),
       name: name.trim() || '미정',
-      defaultTask: defaultTask.trim(),
-      specialty: specialty.trim(),
+      defaultTask: '',
+      specialty: '',
       phone: phone.trim(),
       note: note.trim(),
     };
@@ -175,64 +167,76 @@ export function VendorsView({
 
   return (
     <div className="space-y-5">
-      <div className="bg-[rgba(255,255,255,0.02)] border border-[rgba(242,239,235,0.1)] rounded overflow-hidden">
+      <div className="w-fit max-w-full bg-[rgba(255,255,255,0.02)] border border-[rgba(242,239,235,0.1)] rounded overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-sm">
+          <table className="table-fixed w-[634px] text-left border-collapse text-xs">
+            <colgroup>
+              <col className="w-[40px]" />
+              <col className="w-[104px]" />
+              <col className="w-[68px]" />
+              <col className="w-[110px]" />
+              <col className="w-[46px]" />
+              <col className="w-[80px]" />
+              <col className="w-[186px]" />
+            </colgroup>
             <thead>
-              <tr className="bg-[rgba(255,255,255,0.03)] border-b border-[rgba(242,239,235,0.1)] font-mono-num text-xs font-semibold text-[rgba(242,239,235,0.6)]">
-                <th className="py-3 px-3 text-center whitespace-nowrap w-14">순번</th>
-                <th className="py-3 px-4 whitespace-nowrap">
+              <tr className="bg-[rgba(255,255,255,0.03)] border-b border-[rgba(242,239,235,0.1)] font-mono-num text-[11px] font-semibold text-[rgba(242,239,235,0.6)]">
+                <th className="py-2 px-1 text-center whitespace-nowrap">순번</th>
+                <th className="py-2 px-1.5 whitespace-nowrap">
                   <button
                     type="button"
                     onClick={() => handleToggleSort('company')}
-                    className={`inline-flex items-center gap-1 hover:text-[#f2efeb] transition-colors ${
+                    className={`inline-flex items-center gap-0.5 hover:text-[#f2efeb] transition-colors ${
                       sortField === 'company' ? 'text-[#3b82f6] font-bold' : ''
                     }`}
                   >
                     <span>업체명</span>
                     {sortField === 'company' ? (
                       sortOrder === 'asc' ? (
-                        <ArrowUp className="w-3.5 h-3.5" />
+                        <ArrowUp className="w-3 h-3" />
                       ) : (
-                        <ArrowDown className="w-3.5 h-3.5" />
+                        <ArrowDown className="w-3 h-3" />
                       )
                     ) : (
-                      <ArrowUpDown className="w-3.5 h-3.5 text-[rgba(242,239,235,0.4)]" />
+                      <ArrowUpDown className="w-3 h-3 text-[rgba(242,239,235,0.4)]" />
                     )}
                   </button>
                 </th>
-                <th className="py-3 px-4 whitespace-nowrap">
+                <th className="py-2 px-1.5 whitespace-nowrap">
                   <button
                     type="button"
                     onClick={() => handleToggleSort('name')}
-                    className={`inline-flex items-center gap-1 hover:text-[#f2efeb] transition-colors ${
+                    className={`inline-flex items-center gap-0.5 hover:text-[#f2efeb] transition-colors ${
                       sortField === 'name' ? 'text-[#3b82f6] font-bold' : ''
                     }`}
                   >
                     <span>성명</span>
                     {sortField === 'name' ? (
                       sortOrder === 'asc' ? (
-                        <ArrowUp className="w-3.5 h-3.5" />
+                        <ArrowUp className="w-3 h-3" />
                       ) : (
-                        <ArrowDown className="w-3.5 h-3.5" />
+                        <ArrowDown className="w-3 h-3" />
                       )
                     ) : (
-                      <ArrowUpDown className="w-3.5 h-3.5 text-[rgba(242,239,235,0.4)]" />
+                      <ArrowUpDown className="w-3 h-3 text-[rgba(242,239,235,0.4)]" />
                     )}
                   </button>
                 </th>
-                <th className="py-3 px-4 whitespace-nowrap">담당업무</th>
-                <th className="py-3 px-4 whitespace-nowrap">설비 / 분야</th>
-                <th className="py-3 px-4 whitespace-nowrap">연락처</th>
-                <th className="py-3 px-4 text-center whitespace-nowrap">투입 횟수</th>
-                <th className="py-3 px-4 whitespace-nowrap">비고</th>
-                <th className="py-3 px-4 text-right whitespace-nowrap">관리 (복사 / 수정 / 삭제)</th>
+                <th className="py-2 px-1.5 whitespace-nowrap">연락처</th>
+                <th className="py-2 px-1 text-center leading-tight whitespace-nowrap">
+                  투입<br />횟수
+                </th>
+                <th className="py-2 px-1.5 whitespace-nowrap">비고</th>
+                <th className="py-2 px-1.5 text-right leading-tight whitespace-nowrap">
+                  관리
+                  <div className="text-[10px] font-normal text-[rgba(242,239,235,0.45)]">복사/수정/삭제</div>
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[rgba(242,239,235,0.05)]">
               {filteredVendors.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="py-10 text-center text-xs text-[rgba(242,239,235,0.4)]">
+                  <td colSpan={7} className="py-10 text-center text-xs text-[rgba(242,239,235,0.4)]">
                     등록된 협력업체 인원이 없습니다.
                   </td>
                 </tr>
@@ -249,13 +253,16 @@ export function VendorsView({
 
                   return (
                     <tr key={vendor.id} className="hover:bg-[rgba(255,255,255,0.02)] transition-colors">
-                      <td className="py-3 px-3 text-center text-xs font-mono-num text-[rgba(242,239,235,0.5)] whitespace-nowrap">
+                      <td className="py-2 px-1 text-center text-xs font-mono-num text-[rgba(242,239,235,0.5)] whitespace-nowrap">
                         {index + 1}
                       </td>
-                      <td className="py-3 px-4 font-semibold text-[#f2efeb] whitespace-nowrap">
+                      <td
+                        className="py-2 px-1.5 font-semibold text-[#f2efeb] truncate"
+                        title={vendor.company}
+                      >
                         {vendor.company}
                       </td>
-                      <td className="py-3 px-4 whitespace-nowrap">
+                      <td className="py-2 px-1.5 whitespace-nowrap truncate" title={vendor.name}>
                         <span
                           className={
                             vendor.name === '미정'
@@ -266,28 +273,30 @@ export function VendorsView({
                           {vendor.name}
                         </span>
                       </td>
-                      <td className="py-3 px-4 text-xs text-[rgba(242,239,235,0.8)]">{vendor.defaultTask || '-'}</td>
-                      <td className="py-3 px-4 text-xs text-[rgba(242,239,235,0.7)] whitespace-nowrap">
-                        {vendor.specialty || '-'}
-                      </td>
-                      <td className="py-3 px-4 text-xs font-mono-num text-[rgba(242,239,235,0.7)] whitespace-nowrap">
+                      <td
+                        className="py-2 px-1.5 text-[11px] font-mono-num text-[rgba(242,239,235,0.7)] whitespace-nowrap truncate"
+                        title={vendor.phone || undefined}
+                      >
                         {vendor.phone || '-'}
                       </td>
-                      <td className="py-3 px-4 text-center text-xs font-mono-num text-[rgba(242,239,235,0.8)] whitespace-nowrap">
+                      <td className="py-2 px-1 text-center text-xs font-mono-num text-[rgba(242,239,235,0.8)] whitespace-nowrap">
                         {assignedCount}건
                       </td>
-                      <td className="py-3 px-4 text-xs text-[rgba(242,239,235,0.6)] max-w-[160px] truncate">
+                      <td
+                        className="py-2 px-1.5 text-xs text-[rgba(242,239,235,0.6)] truncate"
+                        title={vendor.note || undefined}
+                      >
                         {vendor.note || '-'}
                       </td>
-                      <td className="py-3 px-4 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1">
+                      <td className="py-2 px-1.5 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-0.5">
                           <button
                             type="button"
                             onClick={() => {
                               setAssigningVendor(vendor);
                               setTargetProjectId(projects[0]?.id || '');
                             }}
-                            className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-[#3b82f6] hover:bg-[rgba(59,130,246,0.1)] rounded transition-colors whitespace-nowrap"
+                            className="inline-flex items-center gap-0.5 px-1 py-1 text-[11px] font-medium text-[#3b82f6] hover:bg-[rgba(59,130,246,0.1)] rounded transition-colors whitespace-nowrap"
                             title="프로젝트에 즉시 배정"
                           >
                             <UserPlus className="w-3 h-3" />
@@ -296,24 +305,24 @@ export function VendorsView({
                           <button
                             type="button"
                             onClick={() => openCopy(vendor)}
-                            className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-[#10b981] hover:bg-[rgba(16,185,129,0.1)] rounded transition-colors whitespace-nowrap"
+                            className="inline-flex items-center gap-0.5 px-1 py-1 text-[11px] font-medium text-[#10b981] hover:bg-[rgba(16,185,129,0.1)] rounded transition-colors whitespace-nowrap"
                             title="기존 내용을 복사하여 새 인원 입력"
                           >
                             <Copy className="w-3 h-3" />
-                            <span>내용 복사</span>
+                            <span>복사</span>
                           </button>
                           <button
                             type="button"
                             onClick={() => handleInstantDuplicate(vendor)}
-                            className="px-2 py-1 text-[11px] font-medium text-[rgba(242,239,235,0.8)] hover:bg-white/5 rounded transition-colors whitespace-nowrap"
+                            className="px-1 py-1 text-[11px] font-medium text-[rgba(242,239,235,0.8)] hover:bg-white/5 rounded transition-colors whitespace-nowrap"
                             title="즉시 1명 복제"
                           >
-                            즉시복제
+                            복제
                           </button>
                           <button
                             type="button"
                             onClick={() => openEdit(vendor)}
-                            className="p-1.5 text-[rgba(242,239,235,0.6)] hover:text-[#3b82f6] hover:bg-[rgba(59,130,246,0.1)] rounded"
+                            className="p-1 text-[rgba(242,239,235,0.6)] hover:text-[#3b82f6] hover:bg-[rgba(59,130,246,0.1)] rounded"
                             title="수정"
                             aria-label="업체 인원 수정"
                           >
@@ -322,7 +331,7 @@ export function VendorsView({
                           <button
                             type="button"
                             onClick={() => onDeleteVendor(vendor.id)}
-                            className="p-1.5 text-[rgba(242,239,235,0.4)] hover:text-rose-400 hover:bg-rose-500/10 rounded"
+                            className="p-1 text-[rgba(242,239,235,0.4)] hover:text-rose-400 hover:bg-rose-500/10 rounded"
                             title="삭제"
                             aria-label="업체 인원 삭제"
                           >
@@ -394,36 +403,14 @@ export function VendorsView({
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-medium text-[rgba(242,239,235,0.8)] mb-1">담당업무</label>
+                <label className="block text-xs font-medium text-[rgba(242,239,235,0.8)] mb-1">연락처</label>
                 <input
                   type="text"
-                  value={defaultTask}
-                  onChange={(e) => setDefaultTask(e.target.value)}
-                  placeholder="예: 부스 셋업, PLC 배선"
-                  className="w-full px-3 py-2 text-sm bg-black/40 border border-[rgba(242,239,235,0.2)] rounded text-[#f2efeb] placeholder:text-[rgba(242,239,235,0.3)] focus:outline-none focus:ring-2 focus:ring-[#3b82f6]"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="010-0000-0000"
+                  className="w-full px-3 py-2 text-sm font-mono-num bg-black/40 border border-[rgba(242,239,235,0.2)] rounded text-[#f2efeb] placeholder:text-[rgba(242,239,235,0.3)] focus:outline-none focus:ring-2 focus:ring-[#3b82f6]"
                 />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-[rgba(242,239,235,0.8)] mb-1">설비 / 분야</label>
-                  <input
-                    type="text"
-                    value={specialty}
-                    onChange={(e) => setSpecialty(e.target.value)}
-                    placeholder="예: PLC/제어, LASER 설비"
-                    className="w-full px-3 py-2 text-sm bg-black/40 border border-[rgba(242,239,235,0.2)] rounded text-[#f2efeb] placeholder:text-[rgba(242,239,235,0.3)] focus:outline-none focus:ring-2 focus:ring-[#3b82f6]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-[rgba(242,239,235,0.8)] mb-1">연락처</label>
-                  <input
-                    type="text"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="010-0000-0000"
-                    className="w-full px-3 py-2 text-sm font-mono-num bg-black/40 border border-[rgba(242,239,235,0.2)] rounded text-[#f2efeb] placeholder:text-[rgba(242,239,235,0.3)] focus:outline-none focus:ring-2 focus:ring-[#3b82f6]"
-                  />
-                </div>
               </div>
               <div>
                 <label className="block text-xs font-medium text-[rgba(242,239,235,0.8)] mb-1">비고</label>
@@ -478,11 +465,10 @@ export function VendorsView({
               </button>
             </div>
             <form onSubmit={handleConfirmAssign} className="p-6 space-y-4">
-              <div className="p-3 bg-black/40 border border-[rgba(242,239,235,0.1)] rounded text-xs space-y-1">
+              <div className="p-3 bg-black/40 border border-[rgba(242,239,235,0.1)] rounded text-xs">
                 <div className="font-semibold text-[#f2efeb]">
                   {assigningVendor.company} · {assigningVendor.name}
                 </div>
-                <div className="text-[rgba(242,239,235,0.6)]">{assigningVendor.defaultTask || '담당업무 미지정'}</div>
               </div>
               <div>
                 <label className="block text-xs font-medium text-[rgba(242,239,235,0.8)] mb-1">

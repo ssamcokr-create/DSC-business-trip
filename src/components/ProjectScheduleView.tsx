@@ -306,20 +306,29 @@ export function ProjectScheduleView({
                     <table className="w-full text-left border-collapse text-xs">
                       <thead>
                         <tr className="bg-[rgba(255,255,255,0.03)] border-b border-[rgba(242,239,235,0.1)] font-mono-num text-[11px] uppercase tracking-wider text-[rgba(242,239,235,0.6)]">
+                          <th className="py-2.5 px-1 text-center whitespace-nowrap w-[78px]">이동/편집</th>
                           <th className="py-2.5 px-2 text-center whitespace-nowrap w-12">순번</th>
                           <th className="py-2.5 px-3 whitespace-nowrap">소속 / 업체</th>
                           <th className="py-2.5 px-3 whitespace-nowrap">성명</th>
                           <th className="py-2.5 px-3 whitespace-nowrap min-w-[170px]">담당업무</th>
-                          <th className="py-2.5 px-2 text-center whitespace-nowrap">인원(계획/실적)</th>
-                          <th className="py-2.5 px-3 whitespace-nowrap">출장기간 (계획)</th>
+                          <th className="py-2 px-1 text-center w-16 leading-tight">
+                            <div>인원</div>
+                            <div className="text-[10px] font-normal">(계획/실적)</div>
+                          </th>
+                          <th className="py-2 px-1.5 w-[132px] leading-tight">
+                            <div>출장기간</div>
+                            <div className="text-[10px] font-normal">(계획)</div>
+                          </th>
                           <th className="py-2.5 px-2 text-right whitespace-nowrap">계획일</th>
-                          <th className="py-2.5 px-3 whitespace-nowrap">출장기간 (실적)</th>
+                          <th className="py-2 px-1.5 w-[124px] leading-tight">
+                            <div>출장기간</div>
+                            <div className="text-[10px] font-normal">(실적)</div>
+                          </th>
                           <th className="py-2.5 px-2 text-right whitespace-nowrap">실적일</th>
                           <th className="py-2.5 px-3 text-center whitespace-nowrap">상태</th>
                           <th className="py-2.5 px-3 text-right whitespace-nowrap">비용 합계</th>
-                          <th className="py-2.5 px-3 whitespace-nowrap">지그 / 설비</th>
-                          <th className="py-2.5 px-3 whitespace-nowrap min-w-[100px]">비고</th>
-                          <th className="py-2.5 px-3 text-right whitespace-nowrap">관리</th>
+                          <th className="py-2.5 px-1.5 whitespace-nowrap w-[72px] max-w-[72px]">비고</th>
+                          <th className="py-2.5 px-1.5 text-center whitespace-nowrap w-[56px]">관리</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[rgba(242,239,235,0.05)]">
@@ -344,13 +353,6 @@ export function ProjectScheduleView({
                             );
                             const totalCost =
                               row.costs.meal + row.costs.lodging + row.costs.rental;
-                            const equipList = [
-                              row.jig ? `지그(${row.jig})` : '',
-                              row.equipment.co2 ? `CO2` : '',
-                              row.equipment.spot ? `SPOT` : '',
-                              row.equipment.laser ? `LASER` : '',
-                              row.equipment.assemblyInspection ? `조립&검사` : '',
-                            ].filter(Boolean);
 
                             const nextStatusMap: Record<TripStatus, TripStatus> = {
                               준비중: '출장중',
@@ -381,22 +383,119 @@ export function ProjectScheduleView({
                                       : 'bg-transparent hover:bg-[rgba(255,255,255,0.03)]'
                                 }`}
                               >
+                                <td className="py-2.5 px-1 text-center whitespace-nowrap">
+                                  <div className="inline-flex items-center gap-0.5">
+                                    <button
+                                      type="button"
+                                      disabled={index === 0}
+                                      onClick={() => {
+                                        setSelectedRowId(row.id);
+                                        onMoveAssignment(row.id, 'up', visibleRowIds);
+                                      }}
+                                      className={`p-1 rounded transition-colors ${
+                                        isSelected
+                                          ? 'text-[#3b82f6] bg-[rgba(59,130,246,0.15)] hover:bg-[rgba(59,130,246,0.25)] disabled:text-[rgba(242,239,235,0.2)] disabled:bg-transparent'
+                                          : 'text-[rgba(242,239,235,0.5)] hover:text-[#3b82f6] hover:bg-[rgba(59,130,246,0.1)] disabled:text-[rgba(242,239,235,0.2)] disabled:hover:bg-transparent'
+                                      }`}
+                                      title="위로 이동"
+                                      aria-label="위로 이동"
+                                    >
+                                      <ArrowUp className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={index === rows.length - 1}
+                                      onClick={() => {
+                                        setSelectedRowId(row.id);
+                                        onMoveAssignment(row.id, 'down', visibleRowIds);
+                                      }}
+                                      className={`p-1 rounded transition-colors ${
+                                        isSelected
+                                          ? 'text-[#3b82f6] bg-[rgba(59,130,246,0.15)] hover:bg-[rgba(59,130,246,0.25)] disabled:text-[rgba(242,239,235,0.2)] disabled:bg-transparent'
+                                          : 'text-[rgba(242,239,235,0.5)] hover:text-[#3b82f6] hover:bg-[rgba(59,130,246,0.1)] disabled:text-[rgba(242,239,235,0.2)] disabled:hover:bg-transparent'
+                                      }`}
+                                      title="아래로 이동"
+                                      aria-label="아래로 이동"
+                                    >
+                                      <ArrowDown className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => onEditAssignment(row)}
+                                      className="p-1 text-[rgba(242,239,235,0.6)] hover:text-[#3b82f6] hover:bg-[rgba(59,130,246,0.1)] rounded"
+                                      title="계획·실적 일정 및 상세 편집"
+                                      aria-label="일정 편집"
+                                    >
+                                      <CalendarClock className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                </td>
                                 <td className={`py-2.5 px-2 text-center font-mono-num whitespace-nowrap ${rowTextClass}`}>
                                   {index + 1}
                                 </td>
-                                <td className={`py-2.5 px-3 whitespace-nowrap ${rowTextClass}`}>
-                                  <span>{row.company}</span>
+                                <td
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onEditAssignment(row);
+                                  }}
+                                  title="클릭하여 출장 정보 수정"
+                                  className={`py-2.5 px-3 whitespace-nowrap cursor-pointer ${rowTextClass}`}
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onEditAssignment(row);
+                                    }}
+                                    className={`text-left hover:text-[#3b82f6] hover:underline ${rowTextClass}`}
+                                  >
+                                    {row.company}
+                                  </button>
                                 </td>
-                                <td className={`py-2.5 px-3 whitespace-nowrap ${rowTextClass}`}>
-                                  <span>{row.name}</span>
+                                <td
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onEditAssignment(row);
+                                  }}
+                                  title="클릭하여 출장 정보 수정"
+                                  className={`py-2.5 px-3 whitespace-nowrap cursor-pointer ${rowTextClass}`}
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onEditAssignment(row);
+                                    }}
+                                    className={`text-left hover:text-[#3b82f6] hover:underline ${rowTextClass}`}
+                                  >
+                                    {row.name}
+                                  </button>
                                 </td>
-                                <td className={`py-2.5 px-3 ${rowTextClass}`}>{row.task || '-'}</td>
-                                <td className={`py-2.5 px-2 text-center font-mono-num whitespace-nowrap ${rowTextClass}`}>
+                                <td
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onEditAssignment(row);
+                                  }}
+                                  title="클릭하여 출장 정보 수정"
+                                  className={`py-2.5 px-3 cursor-pointer ${rowTextClass}`}
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onEditAssignment(row);
+                                    }}
+                                    className={`text-left hover:text-[#3b82f6] hover:underline ${rowTextClass}`}
+                                  >
+                                    {row.task || '-'}
+                                  </button>
+                                </td>
+                                <td className={`py-2.5 px-1 text-center font-mono-num whitespace-nowrap w-16 ${rowTextClass}`}>
                                   <span>{row.plannedHeadcount}</span>
-                                  <span className="mx-1 opacity-60">/</span>
+                                  <span className="mx-0.5 opacity-60">/</span>
                                   <span>{row.actualHeadcount || '-'}</span>
                                 </td>
-                                <td className={`py-2.5 px-3 font-mono-num whitespace-nowrap ${rowTextClass}`}>
+                                <td className={`py-2.5 px-1.5 font-mono-num whitespace-nowrap ${rowTextClass}`}>
                                   <button
                                     type="button"
                                     onClick={() => onEditAssignment(row)}
@@ -423,11 +522,19 @@ export function ProjectScheduleView({
                                 <td className={`py-2.5 px-2 text-right font-mono-num whitespace-nowrap ${rowTextClass}`}>
                                   {pDays > 0 ? pDays : 0}
                                 </td>
-                                <td className={`py-2.5 px-3 font-mono-num whitespace-nowrap ${rowTextClass}`}>
+                                <td
+                                  className={`py-2.5 px-1.5 font-mono-num whitespace-nowrap ${
+                                    isDsc ? 'font-bold text-[#3b82f6]' : 'font-normal text-[#93c5fd]'
+                                  }`}
+                                >
                                   <button
                                     type="button"
                                     onClick={() => onEditAssignment(row)}
-                                    className={`text-left hover:text-[#3b82f6] hover:underline ${rowTextClass}`}
+                                    className={`text-left hover:underline ${
+                                      isDsc
+                                        ? 'font-bold text-[#3b82f6] hover:text-[#60a5fa]'
+                                        : 'font-normal text-[#93c5fd] hover:text-[#bfdbfe]'
+                                    }`}
                                     title="클릭하여 실적일정 입력"
                                   >
                                     {formatDateRangeCompact(
@@ -436,7 +543,11 @@ export function ProjectScheduleView({
                                     )}
                                   </button>
                                 </td>
-                                <td className={`py-2.5 px-2 text-right font-mono-num whitespace-nowrap ${rowTextClass}`}>
+                                <td
+                                  className={`py-2.5 px-2 text-right font-mono-num whitespace-nowrap ${
+                                    isDsc ? 'font-bold text-[#3b82f6]' : 'font-normal text-[#93c5fd]'
+                                  }`}
+                                >
                                   {aDays > 0 ? aDays : 0}
                                 </td>
                                 <td className="py-2.5 px-3 text-center whitespace-nowrap">
@@ -481,61 +592,15 @@ export function ProjectScheduleView({
                                 <td className={`py-2.5 px-3 text-right font-mono-num whitespace-nowrap ${rowTextClass}`}>
                                   {totalCost > 0 ? `${formatCurrencyKRW(totalCost)}원` : '-'}
                                 </td>
-                                <td className={`py-2.5 px-3 whitespace-nowrap ${rowTextClass}`}>
-                                  {equipList.length > 0 ? equipList.join(', ') : '-'}
-                                </td>
-                                <td className={`py-2.5 px-3 max-w-[160px] truncate ${rowTextClass}`} title={row.note}>
+                                <td className={`py-2.5 px-1.5 w-[72px] max-w-[72px] truncate ${rowTextClass}`} title={row.note}>
                                   {row.note || '-'}
                                 </td>
-                                <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                                  <div className="inline-flex items-center gap-1">
-                                    <button
-                                      type="button"
-                                      disabled={index === 0}
-                                      onClick={() => {
-                                        setSelectedRowId(row.id);
-                                        onMoveAssignment(row.id, 'up', visibleRowIds);
-                                      }}
-                                      className={`p-1.5 rounded transition-colors ${
-                                        isSelected
-                                          ? 'text-[#3b82f6] bg-[rgba(59,130,246,0.15)] hover:bg-[rgba(59,130,246,0.25)] disabled:text-[rgba(242,239,235,0.2)] disabled:bg-transparent'
-                                          : 'text-[rgba(242,239,235,0.5)] hover:text-[#3b82f6] hover:bg-[rgba(59,130,246,0.1)] disabled:text-[rgba(242,239,235,0.2)] disabled:hover:bg-transparent'
-                                      }`}
-                                      title="위로 이동"
-                                      aria-label="위로 이동"
-                                    >
-                                      <ArrowUp className="w-3.5 h-3.5" />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      disabled={index === rows.length - 1}
-                                      onClick={() => {
-                                        setSelectedRowId(row.id);
-                                        onMoveAssignment(row.id, 'down', visibleRowIds);
-                                      }}
-                                      className={`p-1.5 rounded transition-colors ${
-                                        isSelected
-                                          ? 'text-[#3b82f6] bg-[rgba(59,130,246,0.15)] hover:bg-[rgba(59,130,246,0.25)] disabled:text-[rgba(242,239,235,0.2)] disabled:bg-transparent'
-                                          : 'text-[rgba(242,239,235,0.5)] hover:text-[#3b82f6] hover:bg-[rgba(59,130,246,0.1)] disabled:text-[rgba(242,239,235,0.2)] disabled:hover:bg-transparent'
-                                      }`}
-                                      title="아래로 이동"
-                                      aria-label="아래로 이동"
-                                    >
-                                      <ArrowDown className="w-3.5 h-3.5" />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => onEditAssignment(row)}
-                                      className="p-1.5 text-[rgba(242,239,235,0.6)] hover:text-[#3b82f6] hover:bg-[rgba(59,130,246,0.1)] rounded"
-                                      title="계획·실적 일정 및 상세 편집"
-                                      aria-label="일정 편집"
-                                    >
-                                      <CalendarClock className="w-3.5 h-3.5" />
-                                    </button>
+                                <td className="py-2.5 px-1.5 text-center whitespace-nowrap">
+                                  <div className="inline-flex items-center gap-0.5">
                                     <button
                                       type="button"
                                       onClick={() => onCopyAssignment(row)}
-                                      className="p-1.5 text-[rgba(242,239,235,0.6)] hover:text-[#10b981] hover:bg-[rgba(16,185,129,0.1)] rounded"
+                                      className="p-1 text-[rgba(242,239,235,0.6)] hover:text-[#10b981] hover:bg-[rgba(16,185,129,0.1)] rounded"
                                       title="이 행 내용 복사하여 추가"
                                       aria-label="행 복사"
                                     >
@@ -544,7 +609,7 @@ export function ProjectScheduleView({
                                     <button
                                       type="button"
                                       onClick={() => onDeleteAssignment(row.id)}
-                                      className="p-1.5 text-[rgba(242,239,235,0.4)] hover:text-rose-400 hover:bg-rose-500/10 rounded"
+                                      className="p-1 text-[rgba(242,239,235,0.4)] hover:text-rose-400 hover:bg-rose-500/10 rounded"
                                       title="삭제"
                                       aria-label="행 삭제"
                                     >
@@ -560,27 +625,25 @@ export function ProjectScheduleView({
                       {rows.length > 0 && (
                         <tfoot>
                           <tr className="bg-[rgba(255,255,255,0.04)] border-t border-[rgba(242,239,235,0.15)] font-semibold text-[#f2efeb]">
-                            <td colSpan={4} className="py-2.5 px-3 text-center tracking-wide">
+                            <td colSpan={5} className="py-2.5 px-3 text-center tracking-wide">
                               소계 ({rows.length}명)
                             </td>
-                            <td className="py-2.5 px-2 text-center font-mono-num whitespace-nowrap">
+                            <td className="py-2.5 px-1 text-center font-mono-num whitespace-nowrap">
                               {subPlannedHeadcount} / {subActualHeadcount || '-'}
                             </td>
-                            <td className="py-2.5 px-3 text-[rgba(242,239,235,0.5)]">계획 합계</td>
+                            <td className="py-2.5 px-1.5 text-[rgba(242,239,235,0.5)] whitespace-nowrap">계획 합계</td>
                             <td className="py-2.5 px-2 text-right font-mono-num">
                               {subPlannedDays}
                             </td>
-                            <td className="py-2.5 px-3 text-[rgba(242,239,235,0.5)]">실적 합계</td>
+                            <td className="py-2.5 px-1.5 text-[#3b82f6] whitespace-nowrap">실적 합계</td>
                             <td className="py-2.5 px-2 text-right font-mono-num text-[#3b82f6]">
                               {subActualDays}
                             </td>
-                            <td className="py-2.5 px-3 text-center font-mono-num text-[11px] whitespace-nowrap">
-                              {subPreparing}/{subActive}/{subCompleted}
-                            </td>
+                            <td className="py-2.5 px-3" />
                             <td className="py-2.5 px-3 text-right font-mono-num whitespace-nowrap">
                               {subTotalCost > 0 ? `${formatCurrencyKRW(subTotalCost)}원` : '-'}
                             </td>
-                            <td colSpan={3} className="py-2.5 px-3 text-xs font-mono-num">
+                            <td colSpan={2} className="py-2 px-1.5 text-[10px] leading-tight font-mono-num text-center">
                               <span
                                 className={
                                   subDiff > 0
@@ -590,7 +653,9 @@ export function ProjectScheduleView({
                                       : 'text-[rgba(242,239,235,0.6)]'
                                 }
                               >
-                                {subDiff > 0 ? `+${subDiff}` : subDiff}일 (계획대비 출장일 증감)
+                                {subDiff > 0 ? `+${subDiff}` : subDiff}일
+                                <br />
+                                계획대비
                               </span>
                             </td>
                           </tr>

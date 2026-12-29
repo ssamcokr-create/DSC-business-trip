@@ -440,6 +440,39 @@ function writeAllToSqlite(
       );
     });
 
+    if (Array.isArray(payload.taskOptions)) {
+      const normalizedTasks = Array.from(
+        new Set(
+          payload.taskOptions
+            .map((t) => (typeof t === 'string' ? t.trim() : ''))
+            .filter(Boolean)
+        )
+      );
+      upsertMeta.run('task_options', JSON.stringify(normalizedTasks));
+    }
+
+    if (Array.isArray(payload.destinationOptions)) {
+      const normalizedDestinations = Array.from(
+        new Set(
+          payload.destinationOptions
+            .map((d) => (typeof d === 'string' ? d.trim() : ''))
+            .filter(Boolean)
+        )
+      ).sort((a, b) => a.localeCompare(b, 'ko'));
+      upsertMeta.run('destination_options', JSON.stringify(normalizedDestinations));
+    }
+
+    if (Array.isArray(payload.stageOptions)) {
+      const normalizedStages = Array.from(
+        new Set(
+          payload.stageOptions
+            .map((s) => (typeof s === 'string' ? s.trim() : ''))
+            .filter(Boolean)
+        )
+      ).sort((a, b) => a.localeCompare(b, 'ko'));
+      upsertMeta.run('stage_options', JSON.stringify(normalizedStages));
+    }
+
     upsertMeta.run('seeded', '1');
     upsertMeta.run('updated_at', updatedAt);
     if (markUserModified) {
@@ -453,11 +486,36 @@ function writeAllToSqlite(
     writeBackupSnapshotFile(db);
   }
 
+  const readMetaStringArray = (key: string): string[] | undefined => {
+    const row = db
+      .prepare('SELECT value FROM app_meta WHERE key = ?')
+      .get(key) as { value: string } | undefined;
+    if (!row?.value) return undefined;
+    try {
+      const parsed = JSON.parse(row.value);
+      if (Array.isArray(parsed)) {
+        return parsed.filter((item): item is string => typeof item === 'string');
+      }
+    } catch {
+      return undefined;
+    }
+    return undefined;
+  };
+
+  const storedTaskOptions = readMetaStringArray('task_options');
+  const storedDestinationOptions = readMetaStringArray('destination_options');
+  const storedStageOptions = readMetaStringArray('stage_options');
+
   return {
     teamMembers: data.teamMembers,
     vendors: data.vendors,
     projects: data.projects,
     assignments: data.assignments,
+    ...(storedTaskOptions !== undefined ? { taskOptions: storedTaskOptions } : {}),
+    ...(storedDestinationOptions !== undefined
+      ? { destinationOptions: storedDestinationOptions }
+      : {}),
+    ...(storedStageOptions !== undefined ? { stageOptions: storedStageOptions } : {}),
     updatedAt,
   };
 }
@@ -627,11 +685,34 @@ function readDatabaseSnapshotFromDb(db: Database.Database): AppDatabase {
     };
   });
 
+  const readMetaStringArray = (key: string): string[] | undefined => {
+    const row = db
+      .prepare('SELECT value FROM app_meta WHERE key = ?')
+      .get(key) as { value: string } | undefined;
+    if (!row?.value) return undefined;
+    try {
+      const parsed = JSON.parse(row.value);
+      if (Array.isArray(parsed)) {
+        return parsed.filter((item): item is string => typeof item === 'string');
+      }
+    } catch {
+      return undefined;
+    }
+    return undefined;
+  };
+
+  const taskOptions = readMetaStringArray('task_options');
+  const destinationOptions = readMetaStringArray('destination_options');
+  const stageOptions = readMetaStringArray('stage_options');
+
   return {
     teamMembers,
     vendors,
     projects,
     assignments,
+    ...(taskOptions !== undefined ? { taskOptions } : {}),
+    ...(destinationOptions !== undefined ? { destinationOptions } : {}),
+    ...(stageOptions !== undefined ? { stageOptions } : {}),
     updatedAt: updatedRow?.value ?? new Date().toISOString(),
   };
 }
@@ -678,27 +759,38 @@ export function isDatabaseUserModified(): boolean {
 
 export function recoverDatabaseSnapshot(
   data: AppDatabase,
-  authBackup: AuthBackupSnapshot
+  authBackup?: AuthBackupSnapshot | null,
+  options?: { allowWhenPasswordConfigured?: boolean; onlyIfSeedState?: boolean }
 ): { saved: AppDatabase; tokenVersion: number } | null {
   const db = getDb();
+  if (options?.onlyIfSeedState && isDatabaseUserModified()) {
+    return null;
+  }
+
   const existing = getAuthConfigFromDb(db);
-  if (existing.hasStoredPassword) {
+  if (!options?.allowWhenPasswordConfigured && existing.hasStoredPassword) {
     return null;
   }
 
   const saved = writeAllToSqlite(db, data, false, true);
-  const tokenVersion = Math.max(1, Number(authBackup.tokenVersion) || 1);
   const upsertMeta = db.prepare(`
     INSERT INTO app_meta (key, value) VALUES (?, ?)
     ON CONFLICT(key) DO UPDATE SET value = excluded.value
   `);
 
-  db.transaction(() => {
-    upsertMeta.run('access_password_hash', authBackup.passwordHash);
-    upsertMeta.run('access_password_salt', authBackup.passwordSalt);
-    upsertMeta.run('auth_token_version', String(tokenVersion));
+  let tokenVersion = existing.tokenVersion;
+
+  if (authBackup && isValidAuthBackup(authBackup)) {
+    tokenVersion = Math.max(1, Number(authBackup.tokenVersion) || 1);
+    db.transaction(() => {
+      upsertMeta.run('access_password_hash', authBackup.passwordHash);
+      upsertMeta.run('access_password_salt', authBackup.passwordSalt);
+      upsertMeta.run('auth_token_version', String(tokenVersion));
+      upsertMeta.run('user_modified', '1');
+    })();
+  } else {
     upsertMeta.run('user_modified', '1');
-  })();
+  }
 
   writeBackupSnapshotFile(db);
   return { saved, tokenVersion };
